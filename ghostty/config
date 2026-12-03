@@ -10,7 +10,8 @@ font-family = "MesloLGS Nerd Font Mono"
 
 bell-features = no-system,no-audio,no-attention,no-title,no-border
 
-clipboard-read = allow
+# An untrusted host reached over ssh would read the clipboard via OSC 52.
+clipboard-read = deny
 
 # Paste protection triggers on Espanso multi-line expansions.
 clipboard-paste-protection = false
