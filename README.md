@@ -57,7 +57,7 @@ All options and steps: [Installation Guide](docs/installation.md). Design ration
 ## Development
 
 ```bash
-uv tool install pre-commit          # the hooks bring shellcheck, markdownlint, and node
+uv tool install pre-commit          # the hooks bring shellcheck, markdownlint, gitleaks, and node
 pre-commit install                  # once per clone
 pre-commit run --all-files          # lint everything, markdownlint --fix rewrites files
 tests/test-bootstrap.sh             # bootstrap.sh against stubs, no network, temp HOME
