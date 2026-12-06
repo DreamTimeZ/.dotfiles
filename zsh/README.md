@@ -30,7 +30,7 @@ Run `zh` to browse and search every alias, function, export, and keybinding.
 | `45-tmux` | `dev` |
 | `50-webserver` | `serve` |
 | `55-media` | `compress-video` |
-| `60-system` | `update`, `poweroff` (macOS) |
+| `60-system` | `update`, `poweroff` (macOS), `nightly` (macOS) |
 | `65-introspection` | `zh` |
 | `70-services` | `ollama-start`, `ollama-stop`, `ollama-restart`, `ollama-status` |
 | `75-knowledge` | `yt2note`, `ytt`, `ytc` |
@@ -47,6 +47,8 @@ Put machine-specific `.zsh` files in `config/modules/local/` (supplied by the pr
 Run `tests/test-update.zsh`. It tests `update` against stub tools and never calls the real brew, sudo, or softwareupdate. Its pseudo-terminal cases (color, prompt, Ctrl-C, Ctrl-Z) skip where none can be opened.
 
 Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`). It works in a temp dir and never touches `~/.cache`.
+
+Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
 
 ## Logging and Profiling
 
