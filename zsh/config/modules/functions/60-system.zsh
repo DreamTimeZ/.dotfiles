@@ -1,6 +1,24 @@
-# poweroff exists natively on Linux but not macOS
 if zdotfiles_is_macos; then
+  # poweroff exists natively on Linux but not macOS
   poweroff() { sudo shutdown -h "${@:-now}"; }
+
+  # The pkill pattern spares Claude Code's own holds (caffeinate -i -t 300).
+  # -v+1d instead of +86400 s keeps the wall-clock time across a DST change.
+  # caffeinate gets no stdout, else `nightly | cat` blocks until the hold ends.
+  nightly() {
+    local until_time=${1:-08:00}
+    if [[ $until_time != ([01][0-9]|2[0-3]|[0-9]):[0-5][0-9] ]]; then
+      print -u2 "nightly: expected HH:MM, got '$until_time'"
+      return 1
+    fi
+    local now end
+    now=$(date +%s)
+    end=$(date -j -f '%H:%M:%S' "$until_time:00" +%s)
+    (( end <= now )) && end=$(date -j -v+1d -f '%H:%M:%S' "$until_time:00" +%s)
+    pkill -f '^caffeinate -is -t '
+    caffeinate -is -t $(( end - now )) </dev/null >/dev/null 2>&1 &!
+    print "Awake until $(date -r $end '+%a %H:%M')"
+  }
 fi
 
 # The _update_* helpers run only inside update and share the locals of update
