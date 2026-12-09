@@ -5,7 +5,7 @@ curl
 git
 file
 procps
-# The Claude Code guard hooks fail open without jq. Brewfile.cli has it only with the cli category.
+# Without jq the Claude Code path guard blocks every Bash, Read, Grep and edit call. Brewfile.cli has it only with the cli category.
 jq
 zsh
 tmux
