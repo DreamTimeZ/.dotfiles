@@ -120,10 +120,6 @@ if zdotfiles_has_command nvim; then
     alias vim='nvim'
 fi
 
-# Enhanced search with ripgrep
-# Note: Keeping rg as standard command (no default flags) for predictable behavior
-# Use 'rg -S --follow --hidden' manually when needed
-
 # tldr with proper globbing
 if zdotfiles_has_command tldr; then
     alias tldr='noglob tldr'

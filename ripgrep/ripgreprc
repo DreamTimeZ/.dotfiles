@@ -1,0 +1,4 @@
+# Same scope as Claude Code's grep: hidden files yes, .git no.
+# Scripts started from a shell inherit RIPGREP_CONFIG_PATH: no flags that change matching or line output.
+--hidden
+--glob=!.git

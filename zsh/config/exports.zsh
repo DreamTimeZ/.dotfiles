@@ -40,6 +40,12 @@ unsetopt BEEP
 # See: https://docs.brew.sh/Analytics
 export HOMEBREW_NO_ANALYTICS=1
 
+# ----- ripgrep -----
+# rg reads a config only through this variable, and prints an error on every call if the file is missing.
+if [[ -r ${XDG_CONFIG_HOME:-$HOME/.config}/ripgrep/ripgreprc ]]; then
+  export RIPGREP_CONFIG_PATH=${XDG_CONFIG_HOME:-$HOME/.config}/ripgrep/ripgreprc
+fi
+
 # NULL_GLOB is safer than NO_NOMATCH
 setopt NULL_GLOB
 setopt NO_CASE_GLOB
