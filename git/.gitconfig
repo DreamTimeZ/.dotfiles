@@ -46,7 +46,8 @@
 	light = false
 	features = decorations
 	line-numbers = true
-	wrap-max-lines = unlimited
+	# unlimited also lifts delta's line cap in side-by-side: one changed 8,000-word line passed 5 GB (delta 0.23.0, 2026-12-09)
+	wrap-max-lines = 100
 	hyperlinks = true
 
 # Custom features are ignored when named in `features` above (delta 0.21.2); only
