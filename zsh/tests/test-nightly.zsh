@@ -21,7 +21,6 @@ if ! zdotfiles_is_macos; then
 fi
 
 LOG=$WORK/log
-# Outlasts the pipe check below, so a caffeinate holding stdout shows as a delay.
 STUB_HOLD_SECS=3
 MAX_PIPE_SECS=1
 SECS_PER_DAY=86400

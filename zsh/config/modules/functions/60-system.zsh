@@ -26,11 +26,6 @@ if zdotfiles_is_macos; then
   }
 fi
 
-# The _update_* helpers run only inside update and share the locals of update
-# and _update_main through dynamic scope: out/err (colors), o_* (options),
-# step_* (results), current_* (running step), printed (headers so far), macos
-# and macos_* (the macOS update check), keepalive_pid, REPLY.
-
 _update_usage() {
   cat <<'EOF'
 Usage: update [-y] [-r]
@@ -124,8 +119,6 @@ _update_run() {
   fi
 }
 
-# whence -p searches $PATH afresh, where $commands misses a tool installed
-# since the last rehash.
 _update_tool() {
   if whence -p -- "$2" >/dev/null; then
     _update_run "$1" "${@:3}"
@@ -149,8 +142,7 @@ _update_sudo_keepalive() {
 }
 
 # Homebrew resets the sudo timestamp the first time it needs sudo itself (pkg
-# casks), so that step can still prompt. The keepalive goes on refreshing
-# whatever timestamp is current.
+# casks), so that step can still prompt.
 _update_sudo() {
   local -ri keepalive_centiseconds=6000
   if ! sudo -v; then
@@ -172,11 +164,9 @@ _update_confirm() {
   [[ $answer == y ]]
 }
 
-# softwareupdate lists each update as "* Label: ..." ("-" instead of "*" for a
-# non-recommended one) and its details on a "Title: ..." line that ends in
-# "Action: restart," when the update needs one (man softwareupdate). The exit status of a listing with updates is unknown,
-# so labels win over it. The listing is read through a pipe: Ctrl-C during a
-# command substitution makes update return 2, not 130 (zsh 5.9 and 5.9.2).
+# The exit status of a softwareupdate listing with updates is unknown, so labels
+# win over it. The listing is read through a pipe: Ctrl-C during a command
+# substitution makes update return 2, not 130 (zsh 5.9 and 5.9.2).
 _update_macos_check() {
   if ! whence -p softwareupdate >/dev/null; then
     macos_state=SKIPPED macos_note="softwareupdate not installed"
@@ -276,8 +266,6 @@ _update_brew() {
   return refresh_rc
 }
 
-# --global: inside a project, plain mise upgrade would also upgrade that
-# project's tools and, with lockfiles enabled, update its mise.lock.
 _update_mise() {
   mise upgrade --global ${o_yes:+--yes}
 }
@@ -321,8 +309,6 @@ update() {
   _update_use_color 1 && out=("${(@kv)sgr}")
   _update_use_color 2 && err=("${(@kv)sgr}")
 
-  # Without -F, zparseopts leaves an unknown option in place, to be named
-  # below in the same Error: format as everything else.
   local -a o_help o_yes o_restart
   zparseopts -D -E -- \
     h=o_help    -help=o_help \
