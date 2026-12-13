@@ -88,6 +88,7 @@ EOF
   _dev_wait_for_shells "$win"
 
   # Clear scrollback + screen for each pane (fixes resize-induced blank lines)
+  local p
   for p in ${(f)"$(tmux list-panes -t "$win" -F '#{pane_id}')"}; do
     tmux clear-history -t "$p"
     tmux send-keys -t "$p" C-l
@@ -102,7 +103,7 @@ EOF
 _dev_build_grid() {
   local win="$1" dir="$2"
   local -i rows="$3" cols="$4" i
-  local pane_id
+  local pane_id p
 
   # Create columns: split first pane (by ID) to avoid "no space" on shrinking current pane
   for (( i = 1; i < cols; i++ )); do
@@ -125,7 +126,7 @@ _dev_build_grid() {
 
 # Wait for all panes to have an idle shell (max 2s)
 _dev_wait_for_shells() {
-  local win="$1"
+  local win="$1" c
   local -a cmds
   local -i attempts=0 ready
 

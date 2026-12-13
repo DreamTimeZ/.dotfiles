@@ -83,7 +83,7 @@ mkdirp() {
 
 # Safe file operations with confirmation
 confirm() {
-  local prompt="${1:-Are you sure?}"
+  local prompt="${1:-Are you sure?}" response
   echo -n "$prompt [y/N]: "
   read -r response
   [[ "$response" =~ ^[Yy]$ ]]
