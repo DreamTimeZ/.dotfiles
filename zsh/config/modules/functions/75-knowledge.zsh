@@ -275,7 +275,8 @@ Suggest a better title based on the latest feedback.}"
                     exit
                 }
             ' "$f" 2>/dev/null)
-            [[ -n "$fc" ]] && (( fc_count[$fc]++ ))
+            # Not fc_count[$fc] inside (( )): arithmetic runs a $(...) in the note's text
+            [[ -n "$fc" ]] && fc_count[$fc]=$(( ${fc_count[$fc]:-0} + 1 ))
         done
 
         (( ${#fc_count} )) || return 0
@@ -283,13 +284,13 @@ Suggest a better title based on the latest feedback.}"
         local key
         local -i max_count=0
         for key in ${(k)fc_count}; do
-            (( fc_count[$key] > max_count )) && max_count=$fc_count[$key]
+            (( ${fc_count[$key]} > max_count )) && max_count=$fc_count[$key]
         done
 
         # Tiebreak: prefer non-Global, then alphabetical (deterministic)
         local best_fc=""
         for key in ${(ok)fc_count}; do
-            (( fc_count[$key] == max_count )) || continue
+            (( ${fc_count[$key]} == max_count )) || continue
             if [[ -z "$best_fc" || ( "$best_fc" == "Global" && "$key" != "Global" ) ]]; then
                 best_fc=$key
             fi

@@ -12,7 +12,10 @@ serve() {
 
   # Nested helper: Format logs by filtering out traceback blocks and colorizing output.
   _format_logs() {
-    local skip=0
+    local skip=0 line green red reset
+    print -Pv green '%F{green}'
+    print -Pv red '%F{red}'
+    print -Pv reset '%f'
     while IFS= read -r line; do
       if [[ "$line" == *"Exception occurred"* || "$line" == Traceback* || "$line" == *"BrokenPipeError:"* ]]; then
         skip=1
@@ -23,12 +26,13 @@ serve() {
         skip=0
       fi
 
+      # print -r, never print -P: a request path like /$(cmd) would run under prompt_subst.
       if [[ "$line" == *"GET"* ]]; then
-        print -P "%F{green}${line}%f"
+        print -r -- "${green}${line}${reset}"
       elif [[ "$line" == *"404"* || "$line" == *"Error"* ]]; then
-        print -P "%F{red}${line}%f"
+        print -r -- "${red}${line}${reset}"
       else
-        print "$line"
+        print -r -- "$line"
       fi
     done
   }
@@ -104,10 +108,13 @@ serve() {
   local width=65
   local inner_width=$((width - 2))  # 63 characters.
   local border=$(printf '%*s' "$inner_width" '' | tr ' ' '═')
-  print -P "%B%F{blue}╔${border}╗%f%b"
+  local frame_on frame_off
+  print -Pv frame_on '%B%F{blue}'
+  print -Pv frame_off '%f%b'
+  print -r -- "${frame_on}╔${border}╗${frame_off}"
   printf "║  Directory: %-50s║\n" "$directory"
   printf "║  Mode: %-55s║\n" "$mode"
-  print -P "%B%F{blue}╚${border}╝%f%b"
+  print -r -- "${frame_on}╚${border}╝${frame_off}"
 
   # Print the URL inline on the same line as "URL:".
   (( public )) && print -P "%B%F{yellow}WARNING: bound to all interfaces (0.0.0.0), reachable from your LAN.%f%b"

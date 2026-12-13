@@ -8,7 +8,6 @@ if [[ $- == *i* ]] && ([[ "$TERM" == xterm* ]] || [[ "$TERM" == rxvt* ]] || [[ "
   # Use typeset to declare local variables with better performance
   typeset -g _last_cmd=""
   typeset -g _last_pwd=""
-  typeset -g _last_proj=""
   typeset -g _update_interval=1  # Only update every second
 
   # Use add-zsh-hook to avoid clobbering other preexec/precmd handlers
@@ -45,10 +44,8 @@ if [[ $- == *i* ]] && ([[ "$TERM" == xterm* ]] || [[ "$TERM" == rxvt* ]] || [[ "
     if (( SECONDS - _last_update > _update_interval )) || [[ "$PWD" != "$_last_pwd" ]]; then
       _last_update=$SECONDS
       _last_pwd="$PWD"
-      # Use parameter expansion for dirname (faster than command substitution)
-      _last_proj="${PWD##*/}"
-      # Set terminal title using print with proper escaping to avoid PROMPT_SP
-      print -Pn "\e]1;Project: ${_last_proj}\a\e]2;%n@%m: %~\a" > /dev/tty
+      # %1d, not ${PWD##*/}: under prompt_subst, print -P runs a $(...) inside an expanded folder name.
+      print -Pn '\e]1;Project: %1d\a\e]2;%n@%m: %~\a' > /dev/tty
     fi
   }
 
