@@ -42,3 +42,20 @@ repos:
         entry: bash -c 'for f in "$@"; do zsh -n "$f" || exit 1; done' --
         language: system
         types: [zsh]                   # zsh -n parses one file; wrapper loops
+
+      - id: no-expansion-in-print-p
+        name: no shell expansion in print -P
+        # Under prompt_subst (Powerlevel10k sets it) print -P runs $(...) found in
+        # an expanded value such as a file name or a request path. Put the color in
+        # a variable with print -Pv NAME '%F{red}', then use print -r.
+        entry: '^(?!\s*#).*\bprint\s+(-\w+\s+)*-\w*P\w*\s.*[$`]'
+        language: pygrep
+        types: [zsh]
+
+      - id: no-variable-subscript-in-arithmetic
+        name: no map[$key] in (( ))
+        # (( map[$key] )) evaluates the key a second time and runs a $(...) in it.
+        # Use ${map[$key]}, or map[key] for a numeric index.
+        entry: '^(?!\s*#).*\(\((?:(?!\)\)).)*(?<![$\w{#)])(?<!\$\+)(?<!\{\+)[A-Za-z_]\w*\[[^\]]*\$'
+        language: pygrep
+        types: [zsh]
