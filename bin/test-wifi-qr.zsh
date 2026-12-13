@@ -5,7 +5,7 @@ SCRIPT=${SCRIPT:-${0:A:h}/wifi-qr}
 CASE=0
 PASS=0
 FAIL=0
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/wifiqr.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/wifiqr.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 mkdir "$WORK/bin" "$WORK/empty"

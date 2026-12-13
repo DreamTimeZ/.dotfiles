@@ -11,7 +11,7 @@ BASH_BIN=$BASH
 PASS=0
 FAIL=0
 SKIP=0
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/tboot.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/tboot.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 ok()   { PASS=$((PASS + 1)); printf 'PASS  %s\n' "$1"; }

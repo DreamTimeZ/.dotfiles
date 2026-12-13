@@ -7,7 +7,7 @@ HELPERS=${HELPERS:-$DIR/../config/helpers.zsh}
 PASS=0
 FAIL=0
 SKIP=0
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/tupdate.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/tupdate.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 ok()   { (( ++PASS )); print -r -- "PASS  $1" }

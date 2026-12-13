@@ -6,7 +6,7 @@ set -uo pipefail
 SCRIPT=${SCRIPT:-${0:A:h}/api-keys-setup}
 PASS=0
 FAIL=0
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/apikeys.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/apikeys.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 # Fake Keychain: accounts listed in $STORED exist, no key value is ever returned. An existence
