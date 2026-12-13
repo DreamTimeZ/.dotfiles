@@ -46,6 +46,8 @@ Put machine-specific `.zsh` files in `config/modules/local/` (supplied by the pr
 
 Run `tests/test-update.zsh`. It tests `update` against stub tools and never calls the real brew, sudo, or softwareupdate. Its pseudo-terminal cases (color, prompt, Ctrl-C, Ctrl-Z) skip where none can be opened.
 
+Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the terminal title and `yt2note` never run code from a request path, folder name or note. It works on throwaway repos in a temp dir. Its terminal title cases skip where no pseudo-terminal can be opened.
+
 Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`). It works in a temp dir and never touches `~/.cache`.
 
 Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
