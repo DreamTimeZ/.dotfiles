@@ -349,16 +349,17 @@ if zdotfiles_has_command git && zdotfiles_has_command fzf; then
             return 1
         fi
 
-        local preview_cmd='cat {}'
+        local preview_cmd='cat -- {}'
         if zdotfiles_has_command bat; then
-            preview_cmd='bat --style=numbers --color=always {}'
+            preview_cmd='bat --style=numbers --color=always -- {}'
         fi
 
-        local files
-        files=$(git ls-files | fzf --multi --preview "$preview_cmd")
+        # NUL-separated: git quotes unusual names in its line output
+        local -a files
+        files=("${(@0)$(git ls-files -z | fzf --read0 --print0 --multi --preview "$preview_cmd")}")
+        files=("${(@)files:#}")
 
-        if [[ -n "$files" ]]; then
-            echo "$files" | xargs -r "${EDITOR:-vim}"
-        fi
+        # ./ because vim runs a name like "+!cmd" as a command
+        (( ${#files} )) && "${EDITOR:-vim}" "${(@)files/#/./}"
     }
 fi
