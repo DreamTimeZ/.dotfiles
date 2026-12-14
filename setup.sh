@@ -390,7 +390,7 @@ Options:
   -p, --packages-only  Only install packages, skip symlinks
   -d, --doctor         Check system health and symlink integrity
   -u, --unlink         Remove all managed symlinks
-  -U, --update         Update Claude skills (git clones ff-only + private tarball skills)
+  -U, --update         Update Claude skills (git clones, ff-only)
   -n, --dry-run        Show what would be done without making changes
   -f, --force          Overwrite existing files and symlinks
   -h, --help           Show this help message
@@ -728,7 +728,7 @@ run_private_post_install() {
 
     log_header "Running private post-install"
 
-    local -a cmd=(bash "$script" "$@")
+    local -a cmd=(bash "$script")
     (( DRY_RUN )) && cmd+=(--dry-run)
 
     if ! "${cmd[@]}"; then
@@ -1476,12 +1476,9 @@ main() {
         exit 0
     fi
 
-    # Under set -e a failed half would skip the other
     if (( DO_UPDATE )); then
-        local rc=0
-        update_claude_skills || rc=1
-        run_private_post_install --update-skills || rc=1
-        exit "$rc"
+        update_claude_skills || exit 1
+        exit 0
     fi
 
     if (( ! LINK_ONLY )); then
