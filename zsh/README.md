@@ -54,5 +54,5 @@ Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` a
 ## Logging and Profiling
 
 - `ZDOTFILES_LOG_LEVEL`: 0 silent, 1 error, 2 warn, 3 info. `.zprofile` sets 0, `.zshrc` sets 3.
-- `source ~/.dotfiles/zsh/profile-zsh.zsh`: per-module startup timings
 - `hyperfine 'zsh -i -c exit' --warmup 3`: total startup time
+- `zsh -c 'zmodload zsh/zprof; source ~/.zshrc >/dev/null 2>&1; zprof' | head -15`: which functions take the time
