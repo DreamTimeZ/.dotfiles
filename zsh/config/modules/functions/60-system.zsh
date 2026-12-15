@@ -42,9 +42,13 @@ Upgrade the system and developer tools, in this order:
 A step whose tool is not installed is left out. A missing softwareupdate,
 a missing or non-executable setup.sh, a missing sudo where apt-get exists,
 and a missing cargo-update where cargo exists show as SKIPPED instead.
-sudo asks for your password at the start (macOS, and Linux with apt-get),
-and if that fails, no step runs. A Homebrew cask that runs an installer,
-and softwareupdate on Apple silicon, may ask again.
+sudo asks for your password once: on macOS after the check for macOS
+updates, on Linux with apt-get at the start. If that fails, no step runs.
+On Apple silicon with macOS updates to install, update asks for it
+instead and also passes it to softwareupdate, which needs the password of
+a volume owner to install them. Without a terminal to ask on, they
+install without it, which can fail after the download. A Homebrew cask
+that runs an installer may ask again.
 
   -y, --yes       Run unattended: apt, flatpak, mise and sheldon get their
                   yes flag, and macOS updates install without asking
@@ -141,11 +145,49 @@ _update_sudo_keepalive() {
   keepalive_pid=$!
 }
 
+# hw.optional.arm64 is 1 under Rosetta as well, unlike uname -m
+_update_apple_silicon() {
+  [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]
+}
+
+# Without --user and --stdinpass, sudo softwareupdate has no owner password
+# to pass on, and preparing the update fails with "Password rejected (3)"
+# (macOS 27.2.1, 2026-12-15, macOS 27.3 with Command Line Tools, no
+# --restart). Earlier macOS-only --restart runs got through without one,
+# so without a terminal the run keeps that path. The password stays in
+# memory (this subshell and the keepalive's fork) and reaches sudo and
+# softwareupdate through a pipe, never argv or a file (a zsh here-string is
+# a temp file). emulate -L zsh keeps the caller's xtrace, which would print
+# it.
+_update_read_password() {
+  setopt local_options no_xtrace
+  local key
+  [[ -t 0 ]] && while read -s -t 0 -k 1 key; do :; done
+  [[ -t 0 ]] || return 1
+  { print -nr -- "Password for $USERNAME (sudo and macOS updates): " >/dev/tty } 2>/dev/null || return 1
+  IFS= read -rs owner_password
+  print >/dev/tty
+  owner_auth=1
+}
+
 # Homebrew resets the sudo timestamp the first time it needs sudo itself (pkg
-# casks), so that step can still prompt.
+# casks), so that step can still prompt. sudo -k first makes sudo check the
+# typed password even with a cached timestamp, so a typo fails now and not
+# at the install. Not -k on the -v call: with it, sudo caches nothing and
+# the install asks again (man sudo).
 _update_sudo() {
+  setopt local_options no_xtrace
   local -ri keepalive_centiseconds=6000
-  if ! sudo -v; then
+  local -i rc
+  if (( macos_install )) && _update_apple_silicon && _update_read_password; then
+    sudo -k
+    print -r -- "$owner_password" | sudo -S -p '' -v
+    rc=$?
+  else
+    sudo -v
+    rc=$?
+  fi
+  if (( rc )); then
     _update_error "sudo authentication failed, no step ran"
     return 1
   fi
@@ -210,9 +252,14 @@ _update_macos_check() {
 }
 
 _update_macos_install() {
+  setopt local_options no_xtrace
   local -a args=(--install --all --no-scan --agree-to-license)
   (( $#o_restart )) && args+=(--restart)
-  sudo softwareupdate $args || return
+  if (( owner_auth )); then
+    print -r -- "$owner_password" | sudo softwareupdate $args --user $USERNAME --stdinpass || return
+  else
+    sudo softwareupdate $args || return
+  fi
   (( macos_restart && ! $#o_restart )) && note="restart required"
   return 0
 }
@@ -351,8 +398,8 @@ update() {
 _update_main() {
   local -a step_labels step_states step_secs step_notes
   local -i printed=0 current_start=0 started=$SECONDS keepalive_pid=0
-  local -i macos_install=0 macos_restart=0
-  local current_label= macos_state= macos_secs= macos_note= REPLY
+  local -i macos_install=0 macos_restart=0 owner_auth=0
+  local current_label= macos_state= macos_secs= macos_note= owner_password= REPLY
   local setup=${ZDOTFILES_DIR:-$HOME/.dotfiles}/setup.sh
 
   # The subshell has no job control (emulate -L zsh leaves POSIX_JOBS off), so
@@ -367,8 +414,10 @@ _update_main() {
 
   {
     if (( macos )); then
-      _update_sudo || return
+      # The check needs no root, and its answer decides who asks for the
+      # password
       _update_macos_check
+      _update_sudo || return
     else
       if whence -p apt-get >/dev/null; then
         if whence -p sudo >/dev/null; then

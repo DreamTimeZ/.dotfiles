@@ -73,6 +73,7 @@ if [ "$1" = --list ]; then
   fi
   exit 0
 fi
+case " $* " in *" --stdinpass "*) IFS= read -r pw; echo "softwareupdate stdin [$pw]" >> "$STUB_LOG" ;; esac
 exit "${RC_softwareupdate:-0}"' >| $1/softwareupdate
   chmod +x $1/softwareupdate
 }
@@ -82,6 +83,8 @@ mksudo() {
 echo "sudo $*" >> "$STUB_LOG"
 case "$1" in
   -v) exit "${RC_sudo_v:-0}" ;;
+  -k) exit 0 ;;
+  -S) IFS= read -r pw; echo "sudo stdin [$pw]" >> "$STUB_LOG"; exit "${RC_sudo_v:-0}" ;;
   -n) exit 0 ;;
 esac
 exec "$@"' >| $1/sudo
@@ -106,6 +109,13 @@ mkdir -p $FIXHOME/.dotfiles
 mkstub $FIXHOME/.dotfiles setup.sh
 LOG=$WORK/log
 MARK=$WORK/started
+# Apple silicon: the same tools plus a sysctl that reports arm64. Without
+# sysctl on the PATH, a case runs as on an Intel Mac.
+ARM=$WORK/bin-arm
+mkbin $ARM $ALL_TOOLS
+print -r -- '#!/bin/sh
+[ "$*" = "-n hw.optional.arm64" ] && echo "${ARM64:-1}"' >| $ARM/sysctl
+chmod +x $ARM/sysctl
 
 # The only host tools on the PATH of a case: with /usr/bin, /usr/sbin or the
 # Homebrew prefix on it, the host sudo, softwareupdate or brew would run for
@@ -147,13 +157,18 @@ row() {
 
 count() { print -r -- ${#${(M)${(f)2}:#${~1}}} }
 
+first_calls() {
+  local -a lines=(${(f)CALLS})
+  print -r -- ${(F)lines[1,$1]}
+}
+
 summary_rows() {
   [[ $OUT == *'==> Summary'* ]] || { print 0; return }
   local rows=${OUT#*==> Summary*$'\n'}
   print -r -- ${#${(f)rows}}
 }
 
-MAC_HEAD=('sudo -v' 'softwareupdate --list')
+MAC_HEAD=('softwareupdate --list' 'sudo -v')
 TOOLS=('brew update' 'brew upgrade --yes' 'mas upgrade' 'mise upgrade --global' 'rustup update'
   'cargo install-update -a' 'sheldon lock --update' 'setup.sh --update')
 TOOLS_YES=('brew update' 'brew upgrade --yes' 'mas upgrade' 'mise upgrade --global --yes'
@@ -254,6 +269,21 @@ mkbin $WORK/bin-nosw brew
 run -b $WORK/bin-nosw --
 eq  "T5 no softwareupdate" "SKIPPED macOS updates softwareupdate not installed" "$(row SKIPPED 'macOS updates')"
 
+run SW_LIST=restart -- -y
+lacks "T15 Intel: no owner password" "--stdinpass" "$CALLS"
+run -b $ARM SW_LIST=restart -- -y
+eq  "T15 Apple silicon, no terminal: rc" 0 $RC
+eq  "T15 Apple silicon, no terminal: installs as before" "OK macOS updates restart required" "$(row OK 'macOS updates')"
+has "T15 Apple silicon, no terminal: plain install" "${INSTALL[1]}"$'\n' "$CALLS"$'\n'
+lacks "T15 Apple silicon, no terminal: no owner password" "--stdinpass" "$CALLS"
+eq  "T15 Apple silicon, no terminal: plain sudo" "${(F)MAC_HEAD}" "$(first_calls 2)"
+has "T15 Apple silicon, no terminal: other steps run" "setup.sh --update" "$CALLS"
+run -b $ARM --
+eq  "T15 Apple silicon, no update: plain sudo" "${(F)MAC_HEAD}" "$(first_calls 2)"
+run -b $ARM ARM64=0 SW_LIST=restart -- -y
+has "T15 sysctl 0 is Intel: installs as before" "${INSTALL[1]}"$'\n' "$CALLS"$'\n'
+lacks "T15 sysctl 0 is Intel: no owner password" "--stdinpass" "$CALLS"
+
 run RC_brew_update=1 --
 eq  "T6 brew update failure rc" 1 $RC
 has "T6 upgrade still runs after a failed brew update" "brew upgrade" "$CALLS"
@@ -279,7 +309,7 @@ for label tool in 'mise tools' mise 'Rust toolchain' rustup 'cargo packages' car
 done
 run RC_sudo_v=1 --
 eq  "T6 sudo failure rc" 1 $RC
-eq  "T6 sudo failure runs nothing else" "sudo -v" "$CALLS"
+eq  "T6 sudo failure runs only the check" "${(F)MAC_HEAD}" "$CALLS"
 has "T6 sudo failure named" "Error: sudo authentication failed, no step ran" "$ERR"
 lacks "T6 sudo failure prints no summary" "Summary" "$OUT"
 
@@ -547,6 +577,30 @@ else
   eq  "T14 stdin not a terminal: skipped" "SKIPPED macOS updates no terminal to confirm, run update -y" "$(row SKIPPED 'macOS updates')"
   ptykey update $'\n'${KEY_GAP}y SW_LIST=one SW_SLOW=$STUB_BRIEF
   has "T14 a key typed during the check does not answer" "${INSTALL[1]}" "$(<$LOG)"
+
+  ARM_INSTALL="sudo softwareupdate --install --all --no-scan --agree-to-license --user $USERNAME --stdinpass"
+  ptykey "update -y" ${KEY_GAP}$' s3cret \n' PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
+  has "T15 password prompt" "Password for $USERNAME (sudo and macOS updates): " "$out"
+  eq  "T15 one prompt" 1 $(count '*Password*' "$out")
+  lacks "T15 password not echoed" "s3cret" "$out"
+  has "T15 sudo checks the typed password, spaces kept" "sudo -k"$'\n'"sudo -S -p  -v"$'\n'"sudo stdin [ s3cret ]" "$(<$LOG)"
+  lacks "T15 no second sudo prompt" $'\nsudo -v\n' $'\n'"$(<$LOG)"$'\n'
+  has "T15 owner password to softwareupdate" "$ARM_INSTALL"$'\n'"${ARM_INSTALL#sudo }"$'\n'"softwareupdate stdin [ s3cret ]" "$(<$LOG)"
+  has "T15 run completes" "RC=0" "$out"
+  ptykey 'update -y; print UPDATE_RC=$?' ${KEY_GAP}$'wrong\n' PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1 RC_sudo_v=1
+  has "T15 wrong password: rc 1" "UPDATE_RC=1" "$out"
+  has "T15 wrong password named" "Error: sudo authentication failed, no step ran" "$out"
+  lacks "T15 wrong password: no tool step" "brew" "$(<$LOG)"
+  ptykey "update -y -r" ${KEY_GAP}$'s3cret\n' PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
+  has "T15 -r keeps the owner password" "softwareupdate --install --all --no-scan --agree-to-license --restart --user $USERNAME --stdinpass" "$(<$LOG)"
+  ptykey "update -y" ${KEY_GAP}$'\003' PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
+  has "T15 ^C at the password: rc 130" "RC=130" "$out"
+  OUT=$out
+  eq  "T15 ^C at the password: row" "SKIPPED macOS updates interrupted before the install" "$(row SKIPPED 'macOS updates')"
+  lacks "T15 ^C at the password: no tool step" "brew" "$(<$LOG)"
+  ptykey update ${KEY_GAP}n PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
+  lacks "T15 declined: no password prompt" "Password for" "$out"
+  has "T15 declined: plain sudo" "sudo -v" "$(<$LOG)"
 
   ptykey update $'\003' SW_SLOW=$STUB_SLOW
   has "T14 ^C in the check: rc 130" "RC=130" "$out"
