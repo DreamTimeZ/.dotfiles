@@ -11,7 +11,7 @@ _dirty_scan() {
     local -a excluded=(
         node_modules vendor target __pycache__ .cache .cargo .npm .pnpm .nvm .pyenv
         .rustup .local .gradle .m2 .gem .vscode-server .cursor-server .claude Library
-        .Trash .var .cpan OneDrive .voicemode .venv miniconda3
+        .Trash .var .cpan OneDrive .venv miniconda3
     )
     local -a args=()
 
