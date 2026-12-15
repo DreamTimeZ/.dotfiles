@@ -15,10 +15,15 @@ _dirty_scan() {
     )
     local -a args=()
 
-    # fd is 5-10x faster than find
+    # fd is 5-10x faster than find, about 3x with the one thread it gets on macOS
     if (( $+commands[fd] )); then
         for name in "${excluded[@]}" go/pkg; do args+=(--exclude "$name"); done
         [[ -z "$depth" ]] || args+=(--max-depth "$depth")
+        # macOS checks each open below ~/Documents, ~/Pictures etc. with sandboxd. When
+        # threads ask at the same time the kernel can lose an answer: the open hangs for 5 s,
+        # then fails with EINTR. Scans that failed (macOS 27.3, 2026-12-15): 54 of 178 with 18
+        # threads, 1 of 179 with 8 or 12, so a lower limit above 1 only makes it rarer.
+        [[ "$OSTYPE" != darwin* ]] || args+=(--threads 1)
         fd --type d --type f --hidden --no-ignore --show-errors --prune "${args[@]}" --glob .git "$dir" 2>&1
     else
         for name in "${excluded[@]}"; do args+=(-name "$name" -o); done

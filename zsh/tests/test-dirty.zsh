@@ -348,6 +348,19 @@ for args in "$WORK/names" "$p" "-d 5 $HOME" "$HOME" "$WORK/trees" "$WORK/.cache"
   eq "find matches fd: ${args//$WORK/}" "$(run dirty ${=args})" "$(PATH=$NOFD run dirty ${=args})"
 done
 
+# The lost answer itself is a race in macOS that a throwaway repo does not trigger
+if [[ $OSTYPE == darwin* ]] && (( $+commands[fd] )); then
+  mkdir $WORK/fdlog
+  print -r -- "#!/bin/sh
+echo \"\$*\" >> $WORK/fdlog/args
+exec ${commands[fd]} \"\$@\"" >| $WORK/fdlog/fd
+  chmod +x $WORK/fdlog/fd
+  PATH=$WORK/fdlog:$PATH run dirty $WORK/names >/dev/null
+  has 'macOS: fd scans with one thread' '--threads 1 ' "$(<$WORK/fdlog/args)"
+else
+  skip 'macOS: fd scans with one thread' 'not macOS or no fd'
+fi
+
 # --- fgf ---
 r=$WORK/open/r; mkrepo $r; touch "$r/a b.txt" "$r/Übung.txt" "$r/it's.txt"; git -C $r add .
 mkdir $WORK/stub
