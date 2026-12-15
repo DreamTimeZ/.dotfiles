@@ -37,7 +37,7 @@ local OVERLAY_TEXT_Y_POS = 45
 -- A freshly unminimized window is not focusable until the AX layer catches up
 local UNMINIMIZE_FOCUS_DELAY = 0.1
 
--- Constants for default window sizing (optimized for Ghostty/iTerm2 122x29 characters)
+-- Constants for default window sizing (optimized for Ghostty 122x29 characters)
 local DEFAULT_WIDTH_PERCENT = 0.5125
 local DEFAULT_HEIGHT_PERCENT = 0.4943
 
@@ -125,7 +125,7 @@ local prevScreen = windowOperation(function(win)
     win:moveToScreen(win:screen():previous())
 end)
 
--- Default window size function - sets window to default size (optimized for Ghostty/iTerm2 122x29)
+-- Default window size function - sets window to default size (optimized for Ghostty 122x29)
 local defaultWindowSize = windowOperation(function(win)
     local screen = win:screen():frame()
     local f = win:frame()

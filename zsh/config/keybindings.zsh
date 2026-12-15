@@ -41,10 +41,6 @@ bindkey '^U' backward-kill-line       # Ctrl+U / Cmd+Backspace via Ghostty
 
 # macOS: xterm Meta modifier (standard, works across terminals)
 bindkey '^[[3;9~' kill-line           # Fn+Cmd+Delete
-# iTerm2 proprietary sequence
-if [[ "$TERM_PROGRAM" == "iTerm.app" ]]; then
-  bindkey '^[[99~' kill-line          # Fn+Cmd+Delete (iTerm2)
-fi
 
 # Clear screen + scrollback (Ctrl+X l = extended clear)
 _clear_screen_and_scrollback() {

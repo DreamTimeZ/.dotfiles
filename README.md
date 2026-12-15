@@ -47,7 +47,7 @@ All options and steps: [Installation Guide](docs/installation.md). Design ration
 | Git | Public `.gitconfig` that includes private `~/.gitconfig.local` | |
 | SSH | Public config that includes private `~/.ssh/config.local`, keys added to the agent on first use (macOS Keychain) | |
 | GPG | GnuPG and gpg-agent config | [GPG](gpg/README.md) |
-| Ghostty | Terminal emulator (macOS), supersedes iTerm2 | [iTerm2 (legacy)](docs/iterm2.md) |
+| Ghostty | Terminal emulator (macOS) | |
 | Hammerspoon | macOS hotkeys, modals, and window management | [Hammerspoon](hammerspoon/README.md) |
 | Karabiner | Keyboard remapping (macOS) | |
 | Espanso | Text expansion (macOS, Linux, Windows) | [Espanso](espanso/README.md) |

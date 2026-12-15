@@ -41,9 +41,7 @@ forms for cross-terminal portability.
 `Ctrl+U` rebinds the zsh default `kill-whole-line` to `backward-kill-line` to
 match macOS Cocoa. `Ctrl+Backspace` (`^H`) rebinds `backward-delete-char` to
 `backward-kill-word`. `Ctrl+Backspace` and `Alt+Backspace` also have
-kitty-protocol forms. `Fn+Cmd+Delete` has an extra iTerm2-only sequence active
-when `TERM_PROGRAM` is `iTerm.app`. Mac-style keys are translated by Ghostty
-(see below).
+kitty-protocol forms. Mac-style keys are translated by Ghostty (see below).
 
 ### Screen
 

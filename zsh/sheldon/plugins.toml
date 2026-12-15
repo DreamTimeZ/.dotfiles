@@ -59,9 +59,3 @@ apply = ["source"]
 [plugins.zsh-syntax-highlighting]
 github = "zsh-users/zsh-syntax-highlighting"
 apply = ["source"]
-
-# Self-guards via TERM_PROGRAM check
-[plugins.iterm]
-local = "~/.dotfiles/zsh/sheldon"
-use = ["iterm.zsh"]
-apply = ["source"]

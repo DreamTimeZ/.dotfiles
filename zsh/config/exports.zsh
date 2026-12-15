@@ -33,7 +33,6 @@ export PROMPT_EOL_MARK=""     # Suppress '%' character for incomplete lines
 setopt INTERACTIVE_COMMENTS
 
 unsetopt BEEP
-# iTerm2: Prefs > Profiles > Terminal > Notifications > Visual Bell
 
 # ----- Homebrew Configuration -----
 # Disable analytics - Homebrew collects anonymous usage data by default
