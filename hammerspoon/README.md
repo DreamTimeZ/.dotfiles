@@ -119,7 +119,6 @@ Defined in `modules/hotkeys/config/macros_mappings.lua`.
 | Key | Action |
 |-----|--------|
 | i | Show Macro Status |
-| r | Toggle Recording |
 | s | Stop All Macros |
 
 ### Settings (Hyper+S)

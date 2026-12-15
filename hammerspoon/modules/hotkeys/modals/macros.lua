@@ -9,7 +9,6 @@ local macrosModal = config.modals.macros
 -- Macro registry for dynamic management
 local macros = {
     ["Auto-Clicker"] = require("modules.hotkeys.macros.auto-clicker"),
-    ["Recording"]   = require("modules.hotkeys.macros.rec"),
 }
 
 -- Optional local macros (loaded from dotfiles-private)
@@ -22,11 +21,9 @@ end
 
 -- Core functions
 -- Fires stop on every macro unconditionally (each macro.stop is idempotent:
--- auto-clicker early-returns when not running, rec's script short-circuits
--- on "not recording"). Avoiding a pre-check loop eliminates both the O(N)
--- synchronous rec-status spawn and the "reported-stopped-before-async-
--- resolved" race. Per-macro outcome detail is still surfaced by each
--- macro's own alerts; the aggregate here confirms the batch fired.
+-- auto-clicker early-returns when not running). Per-macro outcome detail is
+-- still surfaced by each macro's own alerts; the aggregate here confirms the
+-- batch fired.
 local function stopAll()
     logging.info("Stopping all macros")
     for _, macro in pairs(macros) do
@@ -94,7 +91,6 @@ local function loadMappings()
     if not status or not mappings then
         logging.warn("Using default macro mappings")
         return {
-            r = { fn = actionHandlers.toggleRecording, desc = "Toggle Recording" },
             s = { fn = actionHandlers.stopAll, desc = "Stop All Macros" },
             i = { fn = actionHandlers.showStatus, desc = "Show Macro Status" }
         }

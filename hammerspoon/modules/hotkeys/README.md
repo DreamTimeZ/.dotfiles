@@ -12,7 +12,7 @@ hotkeys/
 │   └── local/          Private mapping overrides (git-ignored)
 ├── core/               actions.lua (handlers), modals.lua, logging.lua, validation.lua
 ├── modals/             Custom modals: system, window, macros
-├── macros/             auto-clicker, natural-scroll, rec
+├── macros/             auto-clicker, natural-scroll
 └── ui/ui.lua
 ```
 

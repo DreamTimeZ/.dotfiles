@@ -5,10 +5,6 @@
 return {
     -- Macro toggles (action names auto-generated as "toggle" .. registry-name)
     -- Auto-Clicker has no key here: Hyper+C toggles it directly (config.globalShortcuts)
-    r = {
-        action = "toggleRecording",
-        desc = "Toggle Recording"
-    },
 
     -- Utility actions
     s = {
