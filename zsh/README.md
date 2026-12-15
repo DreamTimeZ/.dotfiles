@@ -25,7 +25,6 @@ Run `zh` to browse and search every alias, function, export, and keybinding.
 | `15-network` | `ip-local`, `lan-scan`, `net-check`, `sniff`, `nscan` |
 | `16-websearch` | `google`, `ghs`, `yt`, `so`, `scholar`, `semscholar`, `xarchive`, `pypi`, `npm-search`, `dockerhub` |
 | `20-git` | `dirty`, `fbr`, `fgf` |
-| `30-process` | `fpkill`, `fh` |
 | `40-python` | `venv` |
 | `45-tmux` | `dev` |
 | `50-webserver` | `serve` |
