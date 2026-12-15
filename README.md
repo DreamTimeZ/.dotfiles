@@ -52,7 +52,7 @@ All options and steps: [Installation Guide](docs/installation.md). Design ration
 | Karabiner | Keyboard remapping (macOS) | |
 | Espanso | Text expansion (macOS, Linux, Windows) | [Espanso](espanso/README.md) |
 | Nilesoft Shell | Windows context menu | [Nilesoft](nilesoft/README.md) |
-| `bin/` | Scripts linked into `~/.local/bin`: `wifi-qr`, `gpg-backup`, `gpg-restore`, `api-keys-setup` (macOS) | [API keys](docs/api-keys-security.md) |
+| `bin/` | Scripts linked into `~/.local/bin`: `wifi-qr`, `api-keys-setup` (macOS) | [API keys](docs/api-keys-security.md) |
 
 ## Development
 
