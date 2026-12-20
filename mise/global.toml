@@ -5,6 +5,7 @@ python = "3.15"
 node = "lts"
 pnpm = "latest"
 uv = "latest"
+ruff = "latest"
 "npm:markdownlint-cli2" = "latest"
 
 [settings]
