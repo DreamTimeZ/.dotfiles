@@ -211,6 +211,13 @@ fi
 # Core utilities - keeping standard behavior for predictable output
 # Use 'mkdir -pv', 'df -h', 'du -h' manually when needed
 
+# Claude Code (CLAUDECODE=1 at run time, unknown when it captures this profile) gets the GNU
+# coreutils: Apple mktemp ignores $TMPDIR and fails in the sandbox on /var/folders, BSD cat and
+# head reject -A and -q.
+if (( $+commands[gcat] && $+commands[ghead] && $+commands[gmktemp] )); then
+    alias cat='${CLAUDECODE:+g}cat' head='${CLAUDECODE:+g}head' mktemp='${CLAUDECODE:+g}mktemp'
+fi
+
 # Safe file operations - explicit interactive variants
 alias cpi='cp -iv'      # Interactive copy - asks before overwrite
 alias mvi='mv -iv'      # Interactive move - asks before overwrite
