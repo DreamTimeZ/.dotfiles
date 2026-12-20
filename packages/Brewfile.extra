@@ -7,3 +7,7 @@ brew "yt-dlp"
 brew "nmap"
 brew "cloudflare-speed-cli"  # net-check
 brew "gdu"
+brew "poppler"              # pdftotext, pdfinfo, pdftoppm
+brew "qpdf"
+brew "imagemagick"
+brew "oxipng"

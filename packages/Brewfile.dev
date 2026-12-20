@@ -10,3 +10,5 @@ brew "difftastic"       # gdft aliases
 brew "uv"
 brew "shellcheck"
 brew "shfmt"
+brew "actionlint"
+brew "glab"
