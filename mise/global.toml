@@ -6,6 +6,7 @@ node = "lts"
 pnpm = "latest"
 uv = "latest"
 ruff = "latest"
+"npm:ctx7" = "latest"
 "npm:markdownlint-cli2" = "latest"
 
 [settings]
