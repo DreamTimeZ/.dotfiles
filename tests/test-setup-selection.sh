@@ -404,6 +404,28 @@ run "$BIN_LINUX" "${DRY[@]}"
 eq "saved CRLF: every word used" "core cli" "$(installed)"
 lacks "saved CRLF: no warning" "Ignoring" "$OUT"
 
+# setup.sh reads the packages/ beside the path it is started from, so a symlink
+# makes it read these lists and the cases do not depend on the real ones.
+FIXTURE=$WORK/fixture
+mkdir -p "$FIXTURE/packages"
+ln -s "$(cd "$(dirname "$SETUP")" && pwd)/${SETUP##*/}" "$FIXTURE/setup.sh"
+cat >"$FIXTURE/packages/Brewfile.extra" <<'EOF'
+# comment
+brew "everywhere-one"
+brew "everywhere-two"  # comment
+
+brew "mac-only" if OS.mac?  # comment
+EOF
+printf 'apt-base\n' >"$FIXTURE/packages/apt.txt"
+cat >"$FIXTURE/packages/apt.extra.txt" <<'EOF'
+# comment
+
+apt-one
+apt-two
+EOF
+REAL_SETUP=$SETUP
+SETUP=$FIXTURE/setup.sh
+
 # apt-get must be on PATH, the dry run never calls it.
 BIN_APT=$WORK/bin-apt
 make_bin "$BIN_APT" Linux amd64
@@ -411,25 +433,27 @@ write_stub "$BIN_APT/apt-get" 'exit 0'
 apt_line() { printf '%s\n' "$OUT" | grep 'Would install apt packages'; }
 new_case apt-core
 run "$BIN_APT" "${DRY[@]}" core
-has "apt core: prerequisites" "Would install apt packages: build-essential" "$(apt_line)"
-lacks "apt core: no extra packages" "ffmpeg" "$(apt_line)"
+has "apt core: prerequisites" "Would install apt packages: apt-base" "$(apt_line)"
+lacks "apt core: no extra packages" "apt-one" "$(apt_line)"
 new_case apt-extra
 run "$BIN_APT" "${DRY[@]}" extra
-has "apt extra: extra packages" "ffmpeg tesseract-ocr tesseract-ocr-deu" "$(apt_line)"
+has "apt extra: extra packages" "apt-base apt-one apt-two" "$(apt_line)"
 
 plan_count() { printf '%s\n' "$OUT" | sed -n "s/.* \([0-9][0-9]*\)  $1.*/\1/p" | head -n 1; }
 brew_listing() { printf '%s\n' "$OUT" | sed -n "/Would install from Brewfile\.$1:/,/==>/p"; }
 EXTRA_DESC='Benchmarks, code stats'
 new_case extra-linux
 run "$BIN_LINUX" "${DRY[@]}" extra
-eq "extra on Linux: plan counts brew and apt entries" 10 "$(plan_count "$EXTRA_DESC")"
-lacks "extra on Linux: listing skips macOS-only entries" "ffmpeg" "$(brew_listing extra)"
+eq "extra on Linux: plan counts brew and apt entries" 4 "$(plan_count "$EXTRA_DESC")"
+has "extra on Linux: listing has unguarded entries" "everywhere-two" "$(brew_listing extra)"
+lacks "extra on Linux: listing skips macOS-only entries" "mac-only" "$(brew_listing extra)"
 lacks "extra on Linux: listing has no guard text" "OS.mac?" "$(brew_listing extra)"
 new_case extra-mac
 run "$BIN_MAC" "${DRY[@]}" extra
-eq "extra on macOS: plan counts brew entries" 9 "$(plan_count "$EXTRA_DESC")"
-has "extra on macOS: listing has macOS-only entries" "ffmpeg" "$(brew_listing extra)"
+eq "extra on macOS: plan counts brew entries" 3 "$(plan_count "$EXTRA_DESC")"
+has "extra on macOS: listing has macOS-only entries" "mac-only" "$(brew_listing extra)"
 lacks "extra on macOS: listing has no guard text" "OS.mac?" "$(brew_listing extra)"
+SETUP=$REAL_SETUP
 
 new_case espanso-wayland
 EXTRA_ENV+=(XDG_SESSION_TYPE=wayland)
