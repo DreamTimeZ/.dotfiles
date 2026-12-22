@@ -401,7 +401,7 @@ Suggest a better title based on the latest feedback.}"
             /^WEBVTT/ || /^Kind:/ || /^Language:/ || /^NOTE/ || /^STYLE/ || /^$/ || /^[0-9]+$/ { next }
             /^[0-9][0-9]:[0-9][0-9].*-->/ { split($1, t, "."); ts = "[" t[1] "]"; next }
             {
-                gsub(/<[^>]+>/, ""); gsub(/^ +| +$/, "")
+                gsub(/<[^>]+>/, ""); gsub(/&lt;/, "<"); gsub(/&gt;/, ">"); gsub(/&amp;/, "\\&"); gsub(/^ +| +$/, "")
                 if ($0 != "" && !seen[$0]++) { print ts " " $0; n++ }
             }
             END { exit (n == 0) }' "$vtt"
@@ -410,7 +410,7 @@ Suggest a better title based on the latest feedback.}"
             /^WEBVTT/ || /^Kind:/ || /^Language:/ || /^NOTE/ || /^STYLE/ || /^$/ || /^[0-9]+$/ { next }
             /^[0-9][0-9]:[0-9][0-9]/ { next }
             {
-                gsub(/<[^>]+>/, ""); gsub(/^ +| +$/, "")
+                gsub(/<[^>]+>/, ""); gsub(/&lt;/, "<"); gsub(/&gt;/, ">"); gsub(/&amp;/, "\\&"); gsub(/^ +| +$/, "")
                 if ($0 != "" && !seen[$0]++) out = out (out ? " " : "") $0
             }
             END { if (out) print out; else exit 1 }' "$vtt"

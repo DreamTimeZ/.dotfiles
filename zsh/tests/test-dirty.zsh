@@ -380,6 +380,15 @@ awk '/^    _yt2note_detect_fileclass\(\) \{/ { on = 1 } on { print } on && /^   
 eq 'yt2note: most frequent fileClass wins' 'Lecture' "$(MODULE=$WORK/fileclass.zsh run _yt2note_detect_fileclass $WORK/notes)"
 no_hits 'yt2note: no code from a note runs'
 
+# --- yt2note's transcript, read from a caption file (WebVTT escapes & < >) ---
+print -r -- $'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Speaker 1>Q&amp;A: a &lt; b &gt; c, &amp;lt; stays</v>' >| $WORK/captions.vtt
+awk '/^    _yt2note_fetch_transcript\(\) \{/ { on = 1 } on { print } on && /^    \}/ { exit }' $KNOWLEDGE >| $WORK/transcript.zsh
+print -r -- "_yt2note_download_vtt() { print -r -- $WORK/captions.vtt }" >> $WORK/transcript.zsh
+eq 'yt2note: caption text is unescaped' 'Q&A: a < b > c, &lt; stays' \
+  "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 0)"
+eq 'yt2note: timestamped caption text is unescaped' '[00:00:01] Q&A: a < b > c, &lt; stays' \
+  "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
+
 # --- serve's request log: the server is a stub that prints one log line ---
 print -r -- '#!/bin/sh
 printf "%s\n" "\"GET /\$(a=touch,REQUEST;IFS=,;\$=a) HTTP/1.1\" 200 -" "404 \$(a=touch,ERROR;IFS=,;\$=a)"' >| $WORK/stub/python3
