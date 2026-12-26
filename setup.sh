@@ -12,7 +12,6 @@ readonly PACKAGES_DIR="${DOTFILES_DIR}/packages"
 # from a variable is expanded by neither.
 readonly HOME_ABBREV='~'
 readonly SELECTION_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/categories"
-# Install order. Each category has one packages/Brewfile.<category>.
 readonly -a CATEGORY_ORDER=(core cli dev extra macos)
 readonly MACOS_CATEGORY="macos"
 readonly SELECT_ALL_WORD="all"
@@ -21,6 +20,13 @@ readonly ESPANSO_DEB_ARCH="amd64"
 # Upstream's install steps for the Wayland .deb grant this to the espanso binary
 readonly ESPANSO_WAYLAND_CAP="cap_dac_override+p"
 readonly BREW_MAC_GUARD=" if OS.mac?"
+readonly SKILLS_CONF="${DOTFILES_PRIVATE}/shared/skills.conf"
+# Outside ~/.claude/skills and ~/.agents/skills: in there Claude Code loads every
+# skill in the clone's plugin manifest and Codex every skill in any subfolder.
+# Neither searches the rest of ~/.agents (Codex 0.179.0, 2026-12-26).
+readonly SKILL_CLONES_DIR="${HOME}/.agents/vendor"
+readonly -a SKILL_TARGETS=(claude agents)
+readonly GIT_STALL_SECS=60
 
 readonly RED='\033[0;31m'
 readonly GREEN='\033[0;32m'
@@ -35,6 +41,7 @@ SYMLINKS_SKIPPED=0
 SYMLINKS_FAILED=0
 SYMLINKS_EXCLUDED=0
 PACKAGES_WARNED=0
+SKILLS_FAILED=0
 
 DRY_RUN=0
 FORCE=0
@@ -51,6 +58,10 @@ SELECTION_SOURCE=""
 declare -a SKIP_GROUPS=()
 declare -a ONLY_GROUPS=()
 declare -a GROUP_LIST=()
+# REPO_* has one entry per repo, SKILL_* one per line of skills.conf
+declare -a REPO_URLS=() REPO_CLONES=() COMPLETE_CLONES=()
+declare -a SKILL_CLONES=() SKILL_NAMES=() SKILL_AGENTS=()
+SKILLS_CONF_OK=0
 SELECTION_DEFAULT_REASON=""
 
 log_info()    { printf "${BLUE}==>${NC} ${BOLD}%s${NC}\n" "$1"; }
@@ -239,8 +250,6 @@ read_saved_selection() {
     fi
 }
 
-# Fatal in --select, whose only job is the saved file. An install run goes on
-# with the resolved selection.
 save_selection() {
     (( DRY_RUN )) && return 0
     local dir="${SELECTION_FILE%/*}" tmp="" shown="${SELECTION_FILE/#$HOME/$HOME_ABBREV}" saved=0
@@ -390,7 +399,7 @@ Options:
   -p, --packages-only  Only install packages, skip symlinks
   -d, --doctor         Check system health and symlink integrity
   -u, --unlink         Remove all managed symlinks
-  -U, --update         Update Claude skills (git clones, ff-only)
+  -U, --update         Update skills: match skills.conf, pull the clones (ff-only)
   -n, --dry-run        Show what would be done without making changes
   -f, --force          Overwrite existing files and symlinks
   -h, --help           Show this help message
@@ -439,7 +448,7 @@ Examples:
   ./setup.sh --link-only         # Only create symlinks
   ./setup.sh --link-only --force # Replace existing files and symlinks, never directories
   ./setup.sh --doctor            # Check system health
-  ./setup.sh --update            # Update Claude skills
+  ./setup.sh --update            # Update skills
   ./setup.sh --dry-run --all     # Preview full setup
 EOF
 }
@@ -527,9 +536,8 @@ create_symlink() {
     [[ "$source" != /* ]] && source="${DOTFILES_DIR}/${source}"
 
     if [[ ! -e "$source" ]]; then
-        # local/ sources come from the private repo: absent without it, and not yet
-        # linked in a dry run (link.sh --dry-run creates nothing). Matched on the
-        # repo-relative path so a checkout under e.g. /usr/local is not mistaken for one.
+        # Matched on the repo-relative path so a checkout under e.g. /usr/local is not
+        # mistaken for a local/ source.
         if [[ "/${source#"$DOTFILES_DIR"/}" == */local/* ]]; then
             if [[ ! -d "$DOTFILES_PRIVATE" ]]; then
                 log_skip "Needs private repo: ${source/#$DOTFILES_DIR/}"
@@ -569,7 +577,7 @@ create_symlink() {
             SYMLINKS_SKIPPED=$((SYMLINKS_SKIPPED + 1))
             return 0
         fi
-        (( ! DRY_RUN )) && rm -f "$target"
+        (( DRY_RUN )) || rm -f "$target" || return 1
     elif [[ -e "$target" ]]; then
         if (( ! FORCE )); then
             log_warn "Exists (not a symlink): ${target/#$HOME/$HOME_ABBREV}"
@@ -581,13 +589,13 @@ create_symlink() {
             SYMLINKS_FAILED=$((SYMLINKS_FAILED + 1))
             return 0
         fi
-        (( ! DRY_RUN )) && rm -f "$target"
+        (( DRY_RUN )) || rm -f "$target" || return 1
     fi
 
     if (( DRY_RUN )); then
         log_info "[dry-run] Would link: ${target/#$HOME/$HOME_ABBREV} -> ${source/#$DOTFILES_DIR/}"
     else
-        ln -s "$source" "$target"
+        ln -s "$source" "$target" || return 1
         log_success "${target/#$HOME/$HOME_ABBREV} -> ${source/#$DOTFILES_DIR/}"
     fi
     SYMLINKS_CREATED=$((SYMLINKS_CREATED + 1))
@@ -880,7 +888,6 @@ install_local_packages() {
 install_linux_extras() {
     local platform="$1"
 
-    # espanso runs on the Windows side under WSL
     [[ "$platform" != "linux" ]] && return 0
 
     local arch
@@ -927,7 +934,7 @@ install_packages() {
 
     log_header "Installing packages"
 
-    # All sudo work on Linux happens before the long Homebrew phase
+    # On Linux all sudo calls of this script happen before the long Homebrew phase
     if [[ "$platform" == "linux" || "$platform" == "wsl" ]]; then
         install_apt_packages
         install_linux_extras "$platform"
@@ -941,14 +948,10 @@ install_packages() {
     install_local_packages "$platform"
 }
 
-# macOS espanso config path contains spaces (~/Library/Application Support/espanso/)
-# which symlinks.conf cannot handle, so this is done separately.
-
 espanso_target_dir() {
     case "$(detect_platform)" in
         macos) printf '%s' "${HOME}/Library/Application Support/espanso" ;;
         linux) printf '%s' "${HOME}/.config/espanso" ;;
-        # WSL: espanso runs on the Windows side
         *)     return 1 ;;
     esac
 }
@@ -1014,50 +1017,296 @@ reconcile_skill_deps() {
     fi
 }
 
-update_claude_skills() {
-    log_header "Update Claude skills"
+skills_folder() {
+    case "$1" in
+        claude) printf '%s\n' "${HOME}/.claude/skills" ;;
+        agents) printf '%s\n' "${HOME}/.agents/skills" ;;
+    esac
+}
 
-    local skills_dir="${HOME}/.claude/skills"
-    if [[ ! -d "$skills_dir" ]]; then
-        log_skip "No skills directory at ${skills_dir/#$HOME/$HOME_ABBREV}"
+read_skills_conf() {
+    REPO_URLS=() REPO_CLONES=() SKILL_CLONES=() SKILL_NAMES=() SKILL_AGENTS=()
+    SKILLS_CONF_OK=0
+    local conf="${SKILLS_CONF/#$HOME/$HOME_ABBREV}"
+    if [[ ! -f "$SKILLS_CONF" ]]; then
+        log_skip "No ${conf}, skipping listed skills"
         return 0
     fi
-    if ! command -v git &>/dev/null; then
-        log_error "git not available, cannot update skills"
+    if [[ ! -r "$SKILLS_CONF" ]]; then
+        log_warn "Cannot read ${conf}"
+        return 1
+    fi
+    local expected="expected <repo> <skill> <claude, agents or claude,agents>"
+    local source skill agents extra url path clone agent name problem taken=" " number=0 bad=0
+    while IFS=$' \t\r' read -r source skill agents extra || [[ -n "$source" ]]; do
+        number=$((number + 1))
+        [[ -z "$source" || "$source" == \#* ]] && continue
+        problem=""
+        skill="${skill%/}"
+        # On macOS, One and one are the same link.
+        name="$(to_lower "${skill##*/}")"
+        for agent in ${agents//,/ }; do
+            if [[ " ${SKILL_TARGETS[*]} " != *" ${agent} "* ]]; then
+                problem="$expected"
+            elif [[ "$taken" == *" ${agent}/${name} "* ]]; then
+                problem="${skill##*/} is already listed for ${agent}"
+            fi
+            taken+="${agent}/${name} "
+        done
+        [[ "$source" == *[/:]* && -n "$name" && -n "${agents//,/}" && -z "$extra" ]] || problem="$expected"
+        if [[ -n "$problem" ]]; then
+            log_warn "skills.conf line ${number}: ${problem}"
+            bad=1; continue
+        fi
+        case "$source" in
+            *:*) url="$source" ;;
+            *)   url="https://github.com/${source}" ;;
+        esac
+        # The https and ssh forms of a repo share one clone.
+        path="${url%/}"
+        path="${path%.git}"
+        path="${path#*://}"
+        [[ "${path%%/*}" == *@* ]] && path="${path#*@}"
+        clone="${SKILL_CLONES_DIR}/${path/://}"
+        if [[ " ${REPO_CLONES[*]-} " != *" ${clone} "* ]]; then
+            REPO_URLS+=("$url")
+            REPO_CLONES+=("$clone")
+        fi
+        SKILL_CLONES+=("$clone")
+        SKILL_NAMES+=("$skill")
+        SKILL_AGENTS+=("$agents")
+    done < "$SKILLS_CONF"
+    if (( bad )); then
+        log_warn "Listed skills stay as they are until ${conf} is fixed"
+        REPO_URLS=() REPO_CLONES=() SKILL_CLONES=() SKILL_NAMES=() SKILL_AGENTS=()
+        return 1
+    fi
+    SKILLS_CONF_OK=1
+}
+
+skill_files() {
+    git -c core.quotePath=false -C "$1" ls-tree -r --name-only "$2" | grep -E '(^|/)SKILL\.md$'
+}
+
+# Matches the end of <host>/<owner>/<repo>/<folder>, so a repo that is one skill goes by its repo name.
+skill_path() {
+    local clone="$1" files="$2" skill="$3" file match="" matches=0
+    while IFS= read -r file; do
+        [[ "${clone}/${file}" == */"$skill"/SKILL.md ]] || continue
+        matches=$((matches + 1))
+        match="${clone}/${file}"
+    done <<< "$files"
+    (( matches == 1 )) || return 1
+    printf '%s\n' "${match%/SKILL.md}"
+}
+
+skills_not_found() {
+    local clone="$1" rev="$2" i files
+    files="$(skill_files "$clone" "$rev")"
+    for (( i = 0; i < ${#SKILL_NAMES[@]}; i++ )); do
+        [[ "${SKILL_CLONES[i]}" == "$clone" ]] || continue
+        skill_path "$clone" "$files" "${SKILL_NAMES[i]}" >/dev/null || printf ' %s' "${SKILL_NAMES[i]}"
+    done
+}
+
+# Fails instead of waiting for an answer or a stalled server: `update` runs unattended.
+# An empty GIT_ASKPASS also turns off core.askPass and SSH_ASKPASS.
+git_unattended() {
+    local ssh_options="-o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+    ssh_options+=" -o ConnectTimeout=${GIT_STALL_SECS} -o ServerAliveInterval=${GIT_STALL_SECS}"
+    GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="" GIT_SSH_COMMAND="ssh ${ssh_options}" \
+        git -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$GIT_STALL_SECS" "$@"
+}
+
+# -C alone goes on from a broken .git to a repo above it, such as a home folder under git.
+# --git-dir alone fails when the current folder has been deleted, as does clone without -C.
+head_commit() {
+    git -C "$1" --git-dir=.git rev-parse --quiet --verify --short HEAD 2>/dev/null
+}
+
+clone_listed_skills() {
+    local i url clone short missing failed=0
+    COMPLETE_CLONES=()
+    for (( i = 0; i < ${#REPO_URLS[@]}; i++ )); do
+        url="${REPO_URLS[i]}"
+        clone="${REPO_CLONES[i]}"
+        short="${clone/#$HOME/$HOME_ABBREV}"
+        if [[ ! -d "${clone}/.git" ]]; then
+            if (( DRY_RUN )); then
+                log_info "[dry-run] Would clone ${url} to ${short}"
+                continue
+            fi
+            log_info "Cloning ${url}..."
+            # Full history, so an older commit can be checked out.
+            if ! git_unattended -C "$HOME" clone --quiet --origin origin "$url" "$clone"; then
+                log_warn "Clone failed: ${url}"
+                failed=1; continue
+            fi
+        fi
+        if ! head_commit "$clone" >/dev/null; then
+            log_warn "${short}: no commit: empty repo, missing default branch or incomplete clone (delete it to clone it again)"
+            failed=1; continue
+        fi
+        # Git writes the index last, a clone without one was cut off. Not git status or diff-index:
+        # on macOS they always list files whose names differ only in case.
+        if [[ ! -f "${clone}/.git/index" ]] ||
+           ! missing="$(git -C "$clone" ls-files --deleted)" || [[ -n "$missing" ]]; then
+            log_warn "${clone#"$SKILL_CLONES_DIR"/}: files are missing (delete ${short} to clone it again)"
+            failed=1; continue
+        fi
+        if (( ! DRY_RUN )) && ! git -C "$clone" config remote.origin.url "$url"; then
+            log_warn "${short}: cannot write .git/config"
+            failed=1
+        fi
+        COMPLETE_CLONES+=("$clone")
+    done
+    return "$failed"
+}
+
+# Removes the links into the clones that are not in $1, a newline-delimited list.
+remove_skill_links() {
+    local listed="$1" agent folder link failed=0
+    for agent in "${SKILL_TARGETS[@]}"; do
+        folder="$(skills_folder "$agent")"
+        for link in "$folder"/* "$folder"/.[!.]*; do
+            [[ "$listed" == *$'\n'"$link"$'\n'* ]] && continue
+            [[ -L "$link" && "$(readlink "$link")" == "$SKILL_CLONES_DIR"/* ]] || continue
+            if (( DRY_RUN )); then
+                log_info "[dry-run] Would remove: ${link/#$HOME/$HOME_ABBREV}"
+            elif rm -f "$link"; then
+                log_success "Removed link: ${link/#$HOME/$HOME_ABBREV}"
+            else
+                failed=1
+            fi
+        done
+    done
+    return "$failed"
+}
+
+link_skill() {
+    local target="$1" link="$2" current=""
+    [[ -L "$link" ]] && current="$(readlink "$link")"
+    [[ "$current" == "$target" ]] && return 0
+    if [[ "$current" == "$SKILL_CLONES_DIR"/* ]]; then
+        FORCE=1 create_symlink "$target" "$link"
+    else
+        create_symlink "$target" "$link"
+    fi
+    (( DRY_RUN )) || [[ "$(readlink "$link")" == "$target" ]]
+}
+
+# A listed skill that is not found keeps the link it has.
+link_listed_skills() {
+    local i agent link target clone name commit="" files="" files_of="" failed=0 listed=$'\n'
+    for (( i = 0; i < ${#SKILL_NAMES[@]}; i++ )); do
+        clone="${SKILL_CLONES[i]}"
+        name="${SKILL_NAMES[i]}"
+        if [[ "$files_of" != "$clone" ]]; then
+            files_of="$clone"
+            commit=""
+            if [[ " ${COMPLETE_CLONES[*]-} " == *" ${clone} "* ]]; then
+                commit="$(head_commit "$clone")"
+                files="$(skill_files "$clone" HEAD)"
+            fi
+        fi
+        target=""
+        if [[ -n "$commit" ]] && ! target="$(skill_path "$clone" "$files" "$name")"; then
+            log_warn "${name}: not found exactly once in ${clone#"$SKILL_CLONES_DIR"/} at ${commit}. Fix skills.conf (a longer path like folder/skill or repo/folder/skill picks one), or update the clone if it is older than the skill"
+            (( DRY_RUN )) || failed=1
+        fi
+        for agent in ${SKILL_AGENTS[i]//,/ }; do
+            link="$(skills_folder "$agent")/${name##*/}"
+            listed+="$link"$'\n'
+            [[ -z "$target" ]] || link_skill "$target" "$link" || failed=1
+        done
+    done
+    if (( SKILLS_CONF_OK )); then
+        remove_skill_links "$listed" || failed=1
+    fi
+    return "$failed"
+}
+
+install_listed_skills() {
+    if ! git --version &>/dev/null; then
+        log_skip "git does not run, skipping the skills in skills.conf"
+        return 0
+    fi
+    local failed=0
+    read_skills_conf || failed=1
+    clone_listed_skills || failed=1
+    link_listed_skills || failed=1
+    return "$failed"
+}
+
+update_skills() {
+    log_header "Update agent skills"
+
+    local skills_dir
+    skills_dir="$(skills_folder claude)"
+    if ! git --version &>/dev/null; then
+        log_error "git does not run, cannot update skills"
         return 1
     fi
 
     local updated=0 current=0 skipped=0 failed=0 found=0
-    local dir name branch before after pull_err
+    local dir short name branch remote ref before after gone
 
-    for dir in "$skills_dir"/*/; do
+    read_skills_conf || failed=$((failed + 1))
+    clone_listed_skills || failed=$((failed + 1))
+
+    for dir in "$skills_dir"/*/ ${COMPLETE_CLONES[@]+"${COMPLETE_CLONES[@]}"}; do
         dir="${dir%/}"
         [[ -d "${dir}/.git" ]] || continue
+        # The link of a repo that is one skill. Its clone has its own turn, with the upstream check.
+        [[ -L "$dir" && "$(readlink "$dir")" == "$SKILL_CLONES_DIR"/* ]] && continue
         found=$((found + 1))
-        name="${dir##*/}"
+        short="${dir/#$HOME/$HOME_ABBREV}"
+        name="${dir#"$skills_dir"/}"
+        name="${name#"$SKILL_CLONES_DIR"/}"
 
-        if ! branch="$(git -C "$dir" symbolic-ref --quiet --short HEAD 2>/dev/null)"; then
+        if ! before="$(head_commit "$dir")"; then
+            log_skip "${name}: no commit or a broken .git, skipping"
+            skipped=$((skipped + 1)); continue
+        fi
+        # Not --short: it prints heads/main when a tag is called main too.
+        if ! branch="$(git -C "$dir" symbolic-ref --quiet HEAD)"; then
             log_skip "${name}: detached HEAD, skipping"
             skipped=$((skipped + 1)); continue
         fi
-        if ! git -C "$dir" rev-parse --quiet --verify '@{upstream}' >/dev/null 2>&1; then
-            log_skip "${name}: no upstream for '${branch}', skipping"
-            skipped=$((skipped + 1)); continue
-        fi
-        if [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then
-            log_warn "${name}: uncommitted local changes, skipping"
-            skipped=$((skipped + 1)); continue
+        branch="${branch#refs/heads/}"
+        if [[ "$dir" == "$SKILL_CLONES_DIR"/* &&
+              "$(git -C "$dir" symbolic-ref --quiet refs/remotes/origin/HEAD)" == "refs/remotes/origin/${branch}" ]]; then
+            # The default branch, also after upstream renames or replaces it
+            remote=origin ref=HEAD
+        else
+            read -r remote ref <<< "$(git -C "$dir" for-each-ref --format='%(upstream:remotename) %(upstream:remoteref)' "refs/heads/${branch}")"
+            if [[ -z "$ref" ]]; then
+                log_skip "${name}: no upstream for '${branch}', skipping"
+                skipped=$((skipped + 1)); continue
+            fi
+            if [[ "$dir" != "$SKILL_CLONES_DIR"/* && -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then
+                log_warn "${name}: uncommitted local changes, skipping"
+                skipped=$((skipped + 1)); continue
+            fi
         fi
 
         if (( DRY_RUN )); then
-            log_info "[dry-run] Would update ${name} (git pull --ff-only)"
+            log_info "[dry-run] Would update ${name} (ff-only)"
             continue
         fi
 
-        before="$(git -C "$dir" rev-parse --short HEAD)"
-        if ! pull_err="$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
-            git -C "$dir" pull --ff-only --quiet 2>&1)"; then
-            log_warn "${name}: pull failed: ${pull_err##*$'\n'} (manual: git -C ${dir/#$HOME/$HOME_ABBREV} pull --ff-only)"
+        # The branch by name: a plain fetch succeeds without it once upstream renames it.
+        if ! git_unattended -C "$dir" fetch --quiet "$remote" "$ref"; then
+            log_warn "${name}: fetch failed (in ${short})"
+            failed=$((failed + 1)); continue
+        fi
+        gone="$(skills_not_found "$dir" FETCH_HEAD)"
+        if [[ -n "$gone" ]]; then
+            log_warn "${name}: kept at ${before}, not found exactly once upstream:${gone} (fix skills.conf)"
+            failed=$((failed + 1)); continue
+        fi
+        if ! git -C "$dir" merge --ff-only --quiet FETCH_HEAD; then
+            log_warn "${name}: update failed (in ${short})"
             failed=$((failed + 1)); continue
         fi
         after="$(git -C "$dir" rev-parse --short HEAD)"
@@ -1072,7 +1321,9 @@ update_claude_skills() {
         fi
     done
 
-    if (( found == 0 )); then
+    link_listed_skills || failed=$((failed + 1))
+
+    if (( found + failed + ${#REPO_URLS[@]} == 0 )); then
         log_skip "No git-backed skills in ${skills_dir/#$HOME/$HOME_ABBREV}"
         return 0
     fi
@@ -1143,8 +1394,9 @@ post_install() {
         log_skip "TPM already installed"
     fi
 
-    # Cloned from our fork (DreamTimeZ/excalidraw-diagram-skill), which carries a UMD-bundle
-    # render patch working around intermittent esm.sh 404s. Rebase the fork on upstream to pull updates.
+    # Our fork renders from a vendored bundle, because upstream loads Excalidraw from
+    # esm.sh, which intermittently returns 404. Merge upstream into the fork to pull updates:
+    # after a rebase, --update cannot fast-forward the clones.
     local excalidraw_skill="${HOME}/.claude/skills/excalidraw-diagram"
     if [[ ! -d "${excalidraw_skill}/.git" ]]; then
         if command -v git &>/dev/null; then
@@ -1164,6 +1416,8 @@ post_install() {
     else
         log_skip "Excalidraw diagram skill already installed (refresh with: ./setup.sh --update)"
     fi
+
+    install_listed_skills || SKILLS_FAILED=1
 
     if command -v mise &>/dev/null; then
         if [[ -f "${HOME}/.config/mise/config.toml" ]]; then
@@ -1440,7 +1694,6 @@ main() {
         exit 1
     fi
 
-    # Catches a mistyped word in every mode, not only when packages are handled
     if [[ ${#SELECT_WORDS[@]} -gt 0 ]]; then
         local word_rc=0
         resolve_words "$platform" "${SELECT_WORDS[@]}" || word_rc=$?
@@ -1455,7 +1708,7 @@ main() {
     printf "\n"
     (( DRY_RUN )) && log_info "Dry run mode (no changes will be made)"
     log_info "Platform: $platform"
-    # In --select from the bootstrap this is a temporary snapshot
+    # In --select from the bootstrap this can be a temporary snapshot
     (( DO_SELECT )) || log_info "Dotfiles: ${DOTFILES_DIR/#$HOME/$HOME_ABBREV}"
     printf "\n"
 
@@ -1473,11 +1726,12 @@ main() {
     if (( DO_UNLINK )); then
         remove_symlinks "$platform"
         unlink_espanso_config
+        remove_skill_links ""
         exit 0
     fi
 
     if (( DO_UPDATE )); then
-        update_claude_skills || exit 1
+        update_skills || exit 1
         exit 0
     fi
 
@@ -1517,6 +1771,7 @@ main() {
     log_info "$summary"
     (( PACKAGES_WARNED > 0 )) && log_warn "Package warnings: $PACKAGES_WARNED (review output above)"
     (( private_post_install_failed )) && log_warn "Private post-install failed (review output above)"
+    (( SKILLS_FAILED )) && log_warn "Listed skills: not all installed (review output above)"
 
     if [[ ! -d "$DOTFILES_PRIVATE" ]]; then
         printf "\n"
@@ -1524,7 +1779,7 @@ main() {
         log_info "     with -- <private-repo-url> (see docs/installation.md)"
     fi
 
-    if (( SYMLINKS_FAILED > 0 || PACKAGES_WARNED > 0 || private_post_install_failed )); then
+    if (( SYMLINKS_FAILED > 0 || PACKAGES_WARNED > 0 || private_post_install_failed || SKILLS_FAILED )); then
         exit 1
     fi
 }
