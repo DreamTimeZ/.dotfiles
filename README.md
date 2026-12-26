@@ -62,11 +62,12 @@ pre-commit install                  # once per clone
 pre-commit run --all-files          # lint everything, markdownlint --fix rewrites files
 tests/test-bootstrap.sh             # bootstrap.sh against stubs, no network, temp HOME
 tests/test-setup-selection.sh       # setup.sh category selection against stubs
+tests/test-setup-skills.sh          # setup.sh --update and skills.conf against local git repos
 tests/test-bootstrap-container.sh   # full run in ubuntu:24.04 amd64, needs Docker, slow on Apple Silicon
 tests/test-bootstrap-container.sh --private <path>   # same, with a local copy of the private repo
 ```
 
-CI runs both stub suites on Ubuntu (bash 5) and macOS (bash 3.2), plus the container test. Zsh tests: [Zsh](zsh/README.md#tests).
+CI runs the stub suites on Ubuntu (bash 5) and macOS (bash 3.2), plus the container test. Zsh tests: [Zsh](zsh/README.md#tests).
 
 ## License
 

@@ -62,7 +62,7 @@ cd ~/.dotfiles
 ./setup.sh --link-only --force  # replace files and symlinks at link targets
 ./setup.sh --doctor             # health check
 ./setup.sh --unlink             # remove all managed symlinks
-./setup.sh --update             # update Claude skills
+./setup.sh --update             # update agent skills
 ./setup.sh --dry-run            # show the plan and actions, never asks or saves
 ./setup.sh --help               # every option, category, and symlink group
 ```
@@ -96,7 +96,26 @@ By hand:
 - tmux: press `prefix+I` to install the plugins (`setup.sh` only clones TPM).
 - Linux and WSL: `chsh -s /usr/bin/zsh` (the apt-installed zsh, listed in `/etc/shells`). `setup.sh` leaves the login shell unchanged.
 
-A full `setup.sh` run (not `--link-only` or `--packages-only`) ends with: `sheldon lock --update`, the TPM and Excalidraw diagram skill clones, `mise install`, the Excalidraw render pipeline, `nvim --headless "+Lazy! sync" +qa`, permissions (`~/.ssh` and `~/.gnupg` 700, their config files 600), then the private repo's `post-install.sh` when present.
+A full `setup.sh` run (not `--link-only` or `--packages-only`) ends with: `sheldon lock --update`, the TPM and Excalidraw diagram skill clones, the [listed agent skills](#agent-skills), `mise install`, the Excalidraw render pipeline, `nvim --headless "+Lazy! sync" +qa`, permissions (`~/.ssh` and `~/.gnupg` 700, their config files 600), then the private repo's `post-install.sh` when present.
+
+## Agent Skills
+
+`setup.sh` installs skills from other people's repos, unmodified, as `~/.dotfiles-private/shared/skills.conf` lists them. Without that file it skips them. One line per skill:
+
+```text
+# <owner/repo on GitHub or git URL>   <skill folder>   <claude, agents or claude,agents>
+owner/repo                            some-skill       claude,agents
+```
+
+- `claude` links the skill into `~/.claude/skills` (Claude Code), `agents` into `~/.agents/skills` (Codex, Gemini CLI and others).
+- The skill folder is any end of its path that only one skill in the repo has: `some-skill`, `folder/some-skill` or `repo/folder/some-skill`. A repo that is one skill goes by its repo name and is linked as a whole, so Codex may also load other skills in it.
+- To add or remove a skill, add or delete its line and run `update` or `./setup.sh --update`. That also pulls the listed repos and removes the links of skills that are no longer listed. Their clones stay in `~/.agents/vendor` until you delete them.
+- Changes by the authors reach your agents unreviewed with the next update.
+- If another skill already has the name, it stays, and `update` shows the step as failed. `./setup.sh --update --force` replaces it when it is a link, never a folder.
+- If a repo drops or renames a listed skill, it is not pulled until you fix the line, so the skill keeps working. `update` shows the step as failed.
+- To hold a repo at one version, run `git fetch --tags` and `git checkout <commit or tag>` in `~/.agents/vendor/<host>/<owner>/<repo>`. `git switch <branch>` there resumes updates. Run `./setup.sh --update` after either, in case a skill has moved.
+- If a repo keeps failing (interrupted, rewritten history), delete its folder in `~/.agents/vendor`: the next update clones it again.
+- `./setup.sh --unlink` removes the skill links too. Only `--update` and a full run bring them back, `--link-only` does not.
 
 ## Espanso (Text Expansion)
 
@@ -104,7 +123,7 @@ Configs come from the private repo. Link targets and the manual WSL step: [Espan
 
 ## Health Check
 
-`~/.dotfiles/setup.sh --doctor` checks the managed symlinks (Espanso included), required and recommended tools, the private repo and its `link.sh`, mode 700 on `~/.ssh` and `~/.gnupg`, plugin managers, and mise tools. A symlink whose source is missing, like a `local/` file without the private repo, is skipped, not flagged.
+`~/.dotfiles/setup.sh --doctor` checks the managed symlinks (Espanso included, agent skills not), required and recommended tools, the private repo and its `link.sh`, mode 700 on `~/.ssh` and `~/.gnupg`, plugin managers, and mise tools. A symlink whose source is missing, like a `local/` file without the private repo, is skipped, not flagged.
 
 ## Local Override Files
 
