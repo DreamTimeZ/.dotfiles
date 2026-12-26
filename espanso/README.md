@@ -12,7 +12,7 @@ espanso/
     └── match/                  Trigger definitions (*.yml)
 ```
 
-`setup.sh` links `local/config` and `local/match` into the espanso config dir (`~/Library/Application Support/espanso` on macOS, `~/.config/espanso` on Linux). On WSL espanso runs on the Windows side: run `temporary-link.bat` from the private repo to create the Windows symlinks (it requests admin rights itself).
+`setup.sh` links `local/config` and `local/match` into the espanso config dir (`~/Library/Application Support/espanso` on macOS, `~/.config/espanso` on Linux). On WSL espanso runs on the Windows side: run `temporary-link.bat` from the private repo to create the Windows symlinks (it requests admin rights itself). Without that repo, copy both folders to `%AppData%\espanso`.
 
 Without the private repo, start from the templates:
 

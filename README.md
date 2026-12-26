@@ -10,7 +10,7 @@ Needs `bash`, `curl`, and a non-root user with sudo rights. Linux and WSL: Ubunt
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/DreamTimeZ/.dotfiles/main/bootstrap.sh)"
 ```
 
-It installs git and Homebrew, clones this repo to `~/.dotfiles`, and runs `setup.sh`, which installs packages and creates the symlinks. First it asks which package categories to install (Enter takes the default, everything on a fresh machine). Questions come in the first minutes and near the end, the long middle runs unattended.
+It installs git and Homebrew, clones this repo to `~/.dotfiles`, and runs `setup.sh`, which installs packages and creates the symlinks. Files you already have, such as `~/.zshrc`, are kept and skipped with a warning ([how to replace them](docs/installation.md#setup-options)). First it asks which package categories to install (Enter takes the default, everything on a fresh machine). Questions come in the first minutes and near the end, the long middle runs unattended.
 
 Optional arguments after `--`:
 
@@ -32,7 +32,7 @@ Afterwards:
 chsh -s /usr/bin/zsh            # Linux and WSL: setup.sh leaves the login shell unchanged
 ```
 
-Without the private repo (`~/.dotfiles-private`, the machine-specific `local/` files), git has no user identity, Espanso stays unconfigured, and Hammerspoon uses its default mappings.
+Without the private repo (`~/.dotfiles-private`, the machine-specific `local/` files), git has no user identity, Espanso stays unconfigured, and Hammerspoon uses its default mappings. What to set up yourself: [Minimal Setup](docs/installation.md#minimal-setup-without-private-repo).
 
 All options and steps: [Installation Guide](docs/installation.md). Design rationale: [Setup Architecture](docs/setup-architecture.md).
 

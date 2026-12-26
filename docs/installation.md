@@ -2,6 +2,8 @@
 
 Design rationale: [Setup Architecture](setup-architecture.md).
 
+The private repo is optional: it holds one person's overrides and a `link.sh` that links them into this repo. Without one, start at [Minimal Setup](#minimal-setup-without-private-repo).
+
 ## Full Setup
 
 ```bash
@@ -34,7 +36,27 @@ macOS: skip the Homebrew installer's advice to add its `shellenv` line to `~/.zp
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/DreamTimeZ/.dotfiles/main/bootstrap.sh)"
 ```
 
-Same steps without the SSH key, cloning only the public repo over https. Category words still work after `--`. Without the private repo, git has no user identity, Espanso stays unconfigured, and Hammerspoon uses its default mappings. To add it later, re-run with `-- <private-repo-url>`.
+Same steps without the SSH key, cloning only the public repo over https. Category words still work after `--`. Then set up yourself what the private repo would bring:
+
+- Git identity: put it in `~/.gitconfig.local`, not `git config --global`, which would edit this repo's `git/.gitconfig`:
+
+  ```ini
+  [user]
+      name = Your Name
+      email = you@example.com
+  ```
+
+- GitHub over SSH: the linked `~/.ssh/config` offers only the key `~/.ssh/github`. Create it with `ssh-keygen -t ed25519 -f ~/.ssh/github` and add `~/.ssh/github.pub` to [your GitHub account](https://github.com/settings/ssh/new). To use a key you already have, put this in `~/.ssh/config.local` instead:
+
+  ```text
+  Host github.com
+    IdentityFile ~/.ssh/id_ed25519
+  ```
+
+- Espanso stays unconfigured until you [copy its templates](../espanso/README.md). Hammerspoon uses its default mappings.
+- Everything else is optional: [Agent Skills](#agent-skills), [Local Override Files](#local-override-files).
+
+To add a private repo later, first move away what you made by hand, because existing files are kept: `~/.dotfiles-private`, `~/.gitconfig.local` and `~/.ssh/config.local`. Then re-run with `-- <private-repo-url>`.
 
 ## Prerequisites
 
@@ -100,7 +122,7 @@ A full `setup.sh` run (not `--link-only` or `--packages-only`) ends with: `sheld
 
 ## Agent Skills
 
-`setup.sh` installs skills from other people's repos, unmodified, as `~/.dotfiles-private/shared/skills.conf` lists them. Without that file it skips them. One line per skill:
+`setup.sh` installs skills from other people's repos, unmodified, as `~/.dotfiles-private/shared/skills.conf` lists them. Without that file it skips them. No private repo is needed, you can create the folder and the file by hand. One line per skill:
 
 ```text
 # <owner/repo on GitHub or git URL>   <skill folder>   <claude, agents or claude,agents>
@@ -109,7 +131,7 @@ owner/repo                            some-skill       claude,agents
 
 - `claude` links the skill into `~/.claude/skills` (Claude Code), `agents` into `~/.agents/skills` (Codex, Gemini CLI and others).
 - The skill folder is any end of its path that only one skill in the repo has: `some-skill`, `folder/some-skill` or `repo/folder/some-skill`. A repo that is one skill goes by its repo name and is linked as a whole, so Codex may also load other skills in it.
-- To add or remove a skill, add or delete its line and run `update` or `./setup.sh --update`. That also pulls the listed repos and removes the links of skills that are no longer listed. Their clones stay in `~/.agents/vendor` until you delete them.
+- To add or remove a skill, add or delete its line and run `./setup.sh --update` (also a step of `update`, which upgrades the whole system). That also pulls the listed repos and removes the links of skills that are no longer listed. Delete lines, not the file: without it no skill is removed. Their clones stay in `~/.agents/vendor` until you delete them.
 - Changes by the authors reach your agents unreviewed with the next update.
 - If another skill already has the name, it stays, and `update` shows the step as failed. `./setup.sh --update --force` replaces it when it is a link, never a folder.
 - If a repo drops or renames a listed skill, it is not pulled until you fix the line, so the skill keeps working. `update` shows the step as failed.
@@ -132,9 +154,13 @@ The private repo's `link.sh` links these into the public repo's `local/` directo
 - `git/local/.gitconfig.local` - git user identity, linked to `~/.gitconfig.local`
 - `ssh/local/config.local` - SSH hosts, linked to `~/.ssh/config.local`
 - `ollama/local/server.json` - Ollama server settings (macOS), linked to `~/.ollama/server.json`
-- `packages/local/Brewfile` - private packages (macOS)
+- `packages/local/Brewfile` - private packages
 - `zsh/config/local/zprofile.pre.zsh` - sourced at the start of `zsh/.zprofile`
 - `zsh/config/modules/local/*.zsh` - shell functions, aliases, exports
 - `hammerspoon/modules/hotkeys/config/local/*` - hotkey mappings (macOS)
 - `espanso/local/{config,match}/*` - text expansion configs
-- `nilesoft/local/*` - context menu configs (Windows)
+- `nilesoft/local/*` - context menu configs (Windows, [linked by hand](../nilesoft/README.md))
+
+Without the private repo, create the ones you need at these paths yourself (git ignores them), then run `./setup.sh`. Only the git identity and SSH hosts go straight into `~/.gitconfig.local` and `~/.ssh/config.local` ([Minimal Setup](#minimal-setup-without-private-repo)).
+
+A private repo of your own needs a `link.sh` you write. `setup.sh` runs it with `bash` and passes on `--dry-run` and `--force`. It has to supply the first two files, on macOS also `server.json`, or `setup.sh` reports them as missing and exits 1.
