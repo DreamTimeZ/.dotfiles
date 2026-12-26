@@ -302,7 +302,7 @@ has "T6 mas failure, later steps run" "setup.sh --update" "$CALLS"
 run OUT_mas="Installed Xcode" --
 has "T6 mas stdout streams to stdout" "Installed Xcode" "$OUT"
 for label tool in 'mise tools' mise 'Rust toolchain' rustup 'cargo packages' cargo \
-    'sheldon plugins' sheldon 'Claude skills' setup.sh; do
+    'sheldon plugins' sheldon 'agent skills' setup.sh; do
   run RC_${tool//[^a-zA-Z0-9]/_}=4 --
   eq "T6 $label failure rc" 1 $RC
   eq "T6 $label failure row" "FAILED $label exit 4" "$(row FAILED $label)"
@@ -335,13 +335,13 @@ mkbin $WORK/bin-cargo cargo
 run -b $WORK/bin-cargo --
 eq "T7 cargo without cargo-update skipped" "SKIPPED cargo packages cargo-install-update not installed" "$(row SKIPPED 'cargo packages')"
 run HOME=$WORK/nohome --
-eq "T7 setup.sh missing" "SKIPPED Claude skills setup.sh not found" "$(row SKIPPED 'Claude skills')"
+eq "T7 setup.sh missing" "SKIPPED agent skills setup.sh not found" "$(row SKIPPED 'agent skills')"
 run ZDOTFILES_DIR=$FIXHOME/.dotfiles HOME=$WORK/nohome --
 has "T7 ZDOTFILES_DIR honored" "setup.sh --update" "$CALLS"
 mkdir -p $WORK/noexec/.dotfiles
 : >| $WORK/noexec/.dotfiles/setup.sh
 run HOME=$WORK/noexec --
-eq "T7 setup.sh not executable" "SKIPPED Claude skills setup.sh not executable" "$(row SKIPPED 'Claude skills')"
+eq "T7 setup.sh not executable" "SKIPPED agent skills setup.sh not executable" "$(row SKIPPED 'agent skills')"
 
 run PLATFORM=linux --
 eq  "T8 rc" 0 $RC

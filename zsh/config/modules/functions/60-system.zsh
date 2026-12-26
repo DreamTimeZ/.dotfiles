@@ -34,7 +34,7 @@ Upgrade the system and developer tools, in this order:
 
   macOS   check for macOS updates, Homebrew, App Store apps (mas), mise
           tools (global config), Rust toolchain (rustup), cargo packages
-          (cargo-update), sheldon plugins, Claude skills, then install
+          (cargo-update), sheldon plugins, agent skills, then install
           the macOS updates
   Linux   APT packages (full-upgrade), Flatpak apps, then Homebrew and
           the developer tools as on macOS
@@ -444,11 +444,11 @@ _update_main() {
     _update_tool "sheldon plugins" sheldon _update_sheldon
 
     if [[ -x $setup ]]; then
-      _update_run "Claude skills" "$setup" --update
+      _update_run "agent skills" "$setup" --update
     elif [[ -e $setup ]]; then
-      _update_record "Claude skills" SKIPPED "" "setup.sh not executable"
+      _update_record "agent skills" SKIPPED "" "setup.sh not executable"
     else
-      _update_record "Claude skills" SKIPPED "" "setup.sh not found"
+      _update_record "agent skills" SKIPPED "" "setup.sh not found"
     fi
 
     (( macos )) && _update_macos
