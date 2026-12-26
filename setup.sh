@@ -375,7 +375,7 @@ print_plan() {
     esac
 
     # --select also runs from the bootstrap before it clones the private repo
-    if [[ -d "$DOTFILES_PRIVATE" ]]; then
+    if has_private_repo; then
         printf "  Private:   %s present\n" "${DOTFILES_PRIVATE/#$HOME/$HOME_ABBREV}"
     elif (( ! DO_SELECT )); then
         printf "  Private:   %s not found\n" "${DOTFILES_PRIVATE/#$HOME/$HOME_ABBREV}"
@@ -528,6 +528,11 @@ parse_args() {
     done
 }
 
+# A folder made by hand, only for skills.conf, is not one.
+has_private_repo() {
+    [[ -f "${DOTFILES_PRIVATE}/link.sh" || -e "${DOTFILES_PRIVATE}/.git" ]]
+}
+
 create_symlink() {
     local source="$1" target="$2"
 
@@ -539,7 +544,7 @@ create_symlink() {
         # Matched on the repo-relative path so a checkout under e.g. /usr/local is not
         # mistaken for a local/ source.
         if [[ "/${source#"$DOTFILES_DIR"/}" == */local/* ]]; then
-            if [[ ! -d "$DOTFILES_PRIVATE" ]]; then
+            if ! has_private_repo; then
                 log_skip "Needs private repo: ${source/#$DOTFILES_DIR/}"
                 SYMLINKS_SKIPPED=$((SYMLINKS_SKIPPED + 1))
                 return 0
@@ -706,7 +711,7 @@ remove_symlinks() {
 }
 
 link_private_repo() {
-    if [[ ! -d "$DOTFILES_PRIVATE" ]]; then
+    if ! has_private_repo; then
         log_warn "Private dotfiles not found at ${DOTFILES_PRIVATE/#$HOME/$HOME_ABBREV} (skipping)"
         return 0
     fi
@@ -1605,7 +1610,7 @@ run_doctor() {
     done
 
     printf '\n%bPrivate dotfiles%b\n' "$BOLD" "$NC"
-    if [[ -d "$DOTFILES_PRIVATE" ]]; then
+    if has_private_repo; then
         log_success "Private repo found"
         if [[ -f "${DOTFILES_PRIVATE}/link.sh" ]]; then
             log_success "link.sh present"
@@ -1773,7 +1778,7 @@ main() {
     (( private_post_install_failed )) && log_warn "Private post-install failed (review output above)"
     (( SKILLS_FAILED )) && log_warn "Listed skills: not all installed (review output above)"
 
-    if [[ ! -d "$DOTFILES_PRIVATE" ]]; then
+    if ! has_private_repo; then
         printf "\n"
         log_info "Tip: Add your private dotfiles by re-running the bootstrap one-liner"
         log_info "     with -- <private-repo-url> (see docs/installation.md)"

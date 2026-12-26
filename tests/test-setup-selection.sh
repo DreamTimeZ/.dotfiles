@@ -294,6 +294,7 @@ run "$BIN_LINUX" --select core
 lacks "--select: no Dotfiles line" "Dotfiles:" "$OUT"
 lacks "--select: no missing private repo line" "not found" "$OUT"
 mkdir -p "$H/.dotfiles-private"
+touch "$H/.dotfiles-private/link.sh"
 run "$BIN_LINUX" --select core
 has "--select: private repo shown when present" "Private:   ~/.dotfiles-private present" "$OUT"
 new_case install-output

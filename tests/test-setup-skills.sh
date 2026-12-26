@@ -488,5 +488,26 @@ conf 'ann/many one cluade'
 PATH=/usr/bin:/bin setup --dry-run core
 has "full setup, typo in the list: says so at the end" "Listed skills: not all installed" "$OUT"
 
+# A copy, because the repo's own local/ folders may be filled.
+new_case no-private-repo
+conf 'ann/many one claude'
+mkdir "$CASE/dotfiles"
+cp "$SETUP" "$CASE/dotfiles/setup.sh"
+printf 'git/local/.gitconfig.local ~/.gitconfig.local\n' >"$CASE/dotfiles/symlinks.conf"
+SETUP="$CASE/dotfiles/setup.sh" setup --link-only
+eq "only skills.conf, no private repo: exit code" 0 "$RC"
+has "only skills.conf, no private repo: file skipped" "Needs private repo: /git/local/.gitconfig.local" "$OUT"
+lacks "only skills.conf, no private repo: not asked for a link.sh" "link.sh not found" "$OUT"
+setup --doctor
+has "only skills.conf, no private repo: doctor calls it optional" "Private repo not found (optional)" "$OUT"
+git init -q "$HOME_DIR/.dotfiles-private"
+SETUP="$CASE/dotfiles/setup.sh" setup --link-only
+eq "private repo without its link.sh: exit code" 1 "$RC"
+setup --doctor
+has "private repo without its link.sh: doctor says so" "link.sh missing" "$OUT"
+printf 'exit 0\n' >"$HOME_DIR/.dotfiles-private/link.sh"
+SETUP="$CASE/dotfiles/setup.sh" setup --link-only
+eq "private repo lacks the file: exit code" 1 "$RC"
+
 printf -- '---\n%s passed, %s failed\n' "$PASS" "$FAIL"
 exit $((FAIL > 0))
