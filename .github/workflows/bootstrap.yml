@@ -41,11 +41,13 @@ jobs:
         run: /bin/bash tests/test-bootstrap.sh
       - name: Setup selection stub suite
         run: /bin/bash tests/test-setup-selection.sh
+      - name: Setup skills stub suite
+        run: /bin/bash tests/test-setup-skills.sh
 
   container:
     runs-on: ubuntu-latest
-    # Homebrew install, all Brewfile categories, mise tools and the Neovim
-    # plugin sync on native amd64, plus the idempotent second run.
+    # Homebrew install, all Brewfile categories except macos, mise tools and the
+    # Neovim plugin sync on native amd64, plus the idempotent second run.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
