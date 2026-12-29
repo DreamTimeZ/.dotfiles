@@ -47,7 +47,7 @@ Put machine-specific `.zsh` files in `config/modules/local/` (supplied by the pr
 
 Run `tests/test-update.zsh`. It tests `update` against stub tools and never calls the real brew, sudo, or softwareupdate. Its pseudo-terminal cases (color, prompt, Ctrl-C, Ctrl-Z) skip where none can be opened.
 
-Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the terminal title and `yt2note` never run code from a request path, folder name or note. It works on throwaway repos in a temp dir. Its terminal title cases skip where no pseudo-terminal can be opened.
+Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the terminal title and `yt2note` never run code from a request path, folder name, note or video. It also covers the other `yt2note` and `ytt` cases on a stub video, and `lan-scan` on a stub network. It works on throwaway repos in a temp dir. Its terminal title cases skip where no pseudo-terminal can be opened.
 
 Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`) and the message about a module that an error stopped. It works in a temp dir and never touches `~/.cache`.
 
