@@ -86,7 +86,7 @@ if zdotfiles_has_command yt-dlp; then
                 local -a md_files=("$d"/*.md(N:t))
                 local -i total=${#md_files}
                 local -i show=$(( total < 3 ? total : 3 ))
-                local -i i
+                local -i i=1
                 for (( i=1; i<=show; i++ )); do
                     print -r -- "  ${md_files[$i]}"
                 done
@@ -474,7 +474,7 @@ EOF
                 -T|--timestamps) timestamps=1; shift ;;
                 -[rcT]*)
                     local flags="${1#-}"; shift
-                    local i
+                    local i=0
                     for (( i=0; i<${#flags}; i++ )); do
                         case "${flags:$i:1}" in
                             r) set -- "-r" "$@" ;;
@@ -646,7 +646,7 @@ EOF
                 --raw-title) raw_title=1; shift ;;
                 -[rnohT]*)
                     local flags="${1#-}"; shift
-                    local i
+                    local i=0
                     for (( i=0; i<${#flags}; i++ )); do
                         case "${flags:$i:1}" in
                             r) set -- "-r" "$@" ;;
