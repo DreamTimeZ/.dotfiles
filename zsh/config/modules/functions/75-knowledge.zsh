@@ -773,7 +773,7 @@ ${transcript}"
             local -a _tokens=(${=_last})
             local -i _is_tags=${#_tokens} _ti
             for (( _ti=1; _ti<=${#_tokens}; _ti++ )); do
-                [[ "${_tokens[$_ti]}" =~ '^#[a-zA-Z][a-zA-Z0-9_/.-]*$' ]] || { _is_tags=0; break }
+                [[ "${_tokens[$_ti]}" =~ '^#[[:alpha:]][[:alnum:]_/.-]*$' ]] || { _is_tags=0; break }
             done
             if (( _is_tags )); then
                 for (( _ti=1; _ti<=${#_tokens}; _ti++ )); do
