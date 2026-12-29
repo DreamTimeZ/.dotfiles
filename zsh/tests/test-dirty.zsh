@@ -404,11 +404,10 @@ has 'serve: request line is literal' 'GET /$(a=touch,REQUEST;IFS=,;$=a) HTTP/1.1
 # --- terminal title: needs a terminal, opened by zpty ---
 evil=$WORK/title/'$(touch TITLE)'
 mkdir -p $evil
-if zmodload zsh/zpty 2>/dev/null && zpty probe "exec true" 2>/dev/null; then
-  zpty -d probe
-  print -r -- "setopt prompt_subst; source $TITLE; cd ${(q)evil}; _tt_precmd; print -r -- DONE" >| $WORK/title.zsh
-  # exec: a plain child would run this script's EXIT trap and delete $WORK
-  zpty title "TERM=xterm exec zsh -f -i $WORK/title.zsh"
+print -r -- "setopt prompt_subst; source $TITLE; cd ${(q)evil}; _tt_precmd; print -r -- DONE" >| $WORK/title.zsh
+# exec: a plain child would run this script's EXIT trap and delete $WORK. So does one that is closed
+# before its exec (2 of 120 tries, 2026-12-28), hence no probe terminal first.
+if zmodload zsh/zpty 2>/dev/null && zpty title "TERM=xterm exec zsh -f -i $WORK/title.zsh" 2>/dev/null; then
   out=; while zpty -r title line; do out+=$line; done
   zpty -d title
   if [[ $out == *DONE* ]]; then
