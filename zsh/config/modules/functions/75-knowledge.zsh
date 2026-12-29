@@ -303,7 +303,8 @@ Suggest a better title based on the latest feedback.}"
     }
 
     # yt-dlp uses "-orig" suffix for some videos (en-orig) but not others
-    # (de-DE, pt-BR).
+    # (de-DE, pt-BR). It knows no language for many videos that only have the
+    # uploader's captions: then any of those, if none is English.
     _yt2note_resolve_sub_lang() {
         local url="$1" lang="${2:-}"
         zdotfiles_has_command jq || {
@@ -315,12 +316,14 @@ Suggest a better title based on the latest feedback.}"
         if [[ -n "$lang" ]]; then
             yt-dlp "${cookies_args[@]}" -j --no-download --no-playlist "$url" 2>/dev/null | \
                 jq -r --arg l "$lang" \
-                '[.automatic_captions // {} | keys[] | select(startswith($l))] | sort_by(length) | .[0] // empty' 2>/dev/null
+                '[(.automatic_captions // {}) + (.subtitles // {}) | keys[] | select(startswith($l))] | sort_by(length) | .[0] // empty' 2>/dev/null
         else
             yt-dlp "${cookies_args[@]}" -j --no-download --no-playlist "$url" 2>/dev/null | \
-                jq -r '((.language | strings | select(length > 0) | split("-")[0]) // "en") as $l |
-                    [.automatic_captions // {} | keys[] | select(startswith($l))] |
-                    sort_by(length) | .[0] // empty' 2>/dev/null
+                jq -r '((.language | strings) // "") as $full | ($full | split("-")[0] // "") as $l |
+                    (.subtitles // {}) as $own | ((.automatic_captions // {}) + $own | keys) as $all |
+                    [$all[] | select(. == $full)] +
+                    ([$all[] | select(startswith(if $l == "" then "en" else $l end))] | sort_by(length)) +
+                    (if $l == "" then $own | keys - ["live_chat"] else [] end) | .[0] // empty' 2>/dev/null
         fi
     }
 
@@ -333,7 +336,7 @@ Suggest a better title based on the latest feedback.}"
         local -a cookies_args
         _yt2note_cookies_args cookies_args
 
-        yt-dlp "${cookies_args[@]}" --write-auto-subs --skip-download --no-playlist --sub-format vtt \
+        yt-dlp "${cookies_args[@]}" --write-subs --write-auto-subs --skip-download --no-playlist --sub-format vtt \
             --sub-langs "$sub_langs" -o "${tmpdir}/%(id)s.%(ext)s" "$url" >/dev/null 2>&1 || true
 
         local -a vtt_files=("${tmpdir}"/*.vtt(N))
@@ -342,7 +345,7 @@ Suggest a better title based on the latest feedback.}"
             local orig_key
             orig_key=$(_yt2note_resolve_sub_lang "$url" "$lang")
             if [[ -n "$orig_key" ]]; then
-                yt-dlp "${cookies_args[@]}" --write-auto-subs --skip-download --no-playlist --sub-format vtt \
+                yt-dlp "${cookies_args[@]}" --write-subs --write-auto-subs --skip-download --no-playlist --sub-format vtt \
                     --sub-langs "$orig_key" -o "${tmpdir}/%(id)s.%(ext)s" "$url" >/dev/null 2>&1 || true
                 vtt_files=("${tmpdir}"/*.vtt(N))
             fi
@@ -355,19 +358,11 @@ Suggest a better title based on the latest feedback.}"
     }
 
     # Separates "no captions exist" from "caption download failed": the VTT
-    # helper swallows yt-dlp errors and returns only an empty result. LANG must
-    # filter the way the download filters, or a language miss reads as a fetch
-    # failure.
+    # helper swallows yt-dlp errors and returns only an empty result. Asks the
+    # download's own language lookup, or a language miss reads as a fetch failure.
     _yt2note_has_captions() {
-        local url="$1" lang="${2:-}"
         zdotfiles_has_command jq || return 1
-        local -a cookies_args
-        _yt2note_cookies_args cookies_args
-        local -i count
-        count=$(yt-dlp "${cookies_args[@]}" -j --no-download --no-playlist "$url" 2>/dev/null | \
-            jq -r --arg l "$lang" \
-            '[((.automatic_captions // {}) + (.subtitles // {})) | keys[] | select(startswith($l))] | length' 2>/dev/null)
-        (( count > 0 ))
+        [[ -n $(_yt2note_resolve_sub_lang "$1" "${2:-}") ]]
     }
 
     _yt2note_fetch_transcript() {
@@ -396,25 +391,22 @@ Suggest a better title based on the latest feedback.}"
             (( asr_status == 0 )) || return 1
         }
 
-        if (( timestamps )); then
-            awk '
-            /^WEBVTT/ || /^Kind:/ || /^Language:/ || /^NOTE/ || /^STYLE/ || /^$/ || /^[0-9]+$/ { next }
-            /^[0-9][0-9]:[0-9][0-9].*-->/ { split($1, t, "."); ts = "[" t[1] "]"; next }
+        # By cue: a line like `NOTE that`, `500` or `10:30` can be caption text. Auto captions repeat the lines
+        # of the cue before, so only those are dropped, not every line that occurred before.
+        awk -v timestamps=$timestamps '
+            /-->/ { before = cue; cue = "\n"; in_cue = 1; split($1, start, "."); next }
+            /^$/ { in_cue = 0 }
+            !in_cue { next }
             {
-                gsub(/<[^>]+>/, ""); gsub(/&lt;/, "<"); gsub(/&gt;/, ">"); gsub(/&amp;/, "\\&"); gsub(/^ +| +$/, "")
-                if ($0 != "" && !seen[$0]++) { print ts " " $0; n++ }
+                gsub(/<[^>]+>/, ""); gsub(/&lt;/, "<"); gsub(/&gt;/, ">")
+                gsub(/&nbsp;/, " "); gsub(/&(lrm|rlm);/, ""); gsub(/&amp;/, "\\&"); gsub(/^ +| +$/, "")
+                if ($0 != "" && !index(before, "\n" $0 "\n")) {
+                    printf "%s", (timestamps ? "[" start[1] "] " $0 "\n" : (n ? " " : "") $0)
+                    n++
+                }
+                cue = cue $0 "\n"
             }
-            END { exit (n == 0) }' "$vtt"
-        else
-            awk '
-            /^WEBVTT/ || /^Kind:/ || /^Language:/ || /^NOTE/ || /^STYLE/ || /^$/ || /^[0-9]+$/ { next }
-            /^[0-9][0-9]:[0-9][0-9]/ { next }
-            {
-                gsub(/<[^>]+>/, ""); gsub(/&lt;/, "<"); gsub(/&gt;/, ">"); gsub(/&amp;/, "\\&"); gsub(/^ +| +$/, "")
-                if ($0 != "" && !seen[$0]++) out = out (out ? " " : "") $0
-            }
-            END { if (out) print out; else exit 1 }' "$vtt"
-        fi
+            END { if (n && !timestamps) print ""; exit (n == 0) }' "$vtt"
     }
 
     _yt2note_timer_start() {

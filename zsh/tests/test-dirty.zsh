@@ -381,6 +381,17 @@ eq 'yt2note: caption text is unescaped' 'Q&A: a < b > c, &lt; stays' \
 eq 'yt2note: timestamped caption text is unescaped' '[00:00:01] Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
 
+print -r -- $'WEBVTT\nKind: captions\n\nNOTE by the uploader\nof this video\n\n1\n00:01.000 --> 00:02.000\nSafe?\nNo.\n
+2\n00:02.000 --> 00:03.000\nCheap?\n\n3\n00:03.000 --> 00:04.000\nNo.\nWe meet at\n10:30 in the hall.\n
+00:04.000 --> 00:05.000\nNOTE that it costs\n500' >| $WORK/captions.vtt
+eq 'yt2note: uploader captions keep repeated answers, times, numbers and NOTE' \
+  'Safe? No. Cheap? No. We meet at 10:30 in the hall. NOTE that it costs 500' \
+  "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 0)"
+print -r -- $'WEBVTT\n\n00:00:01.000 --> 00:00:02.000 align:start\n \nhello<00:00:01.500><c> you</c>\n
+00:00:02.000 --> 00:00:02.010 align:start\nhello you\n \n\n00:00:02.010 --> 00:00:04.000 align:start\nhello you\nout<c> there</c>' >| $WORK/captions.vtt
+eq 'yt2note: lines that auto captions repeat are dropped' $'[00:00:01] hello you\n[00:00:02] out there' \
+  "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
+
 mkdir $WORK/yt $WORK/vault $WORK/vault/{d,e}
 touch $WORK/vault/d/{a,b}.md $WORK/vault/e/c.md
 print -r -- '#!/bin/sh
@@ -454,6 +465,18 @@ if (( $+commands[jq] )); then
   has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
   lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
   eq 'ytc: an error of claude is a failure' $'Not logged in\n1' "$(AI_TEXT='Not logged in' AI_EXIT=1 yt "ytc $url; print \$?")"
+  eq 'ytt: entities in captions' 'a [ __ ] b & c' "$(YT_TEXT='a [&nbsp;__&nbsp;] b&lrm; &amp; c' yt "ytt $url")"
+
+  eq 'ytt: captions made by the uploader only' text "$(YT_SUBS=manual:en YT_JSON='{"subtitles":{"en":[]}}' yt "ytt $url")"
+  out=$(YT_SUBS=manual:de YT_JSON='{"subtitles":{"de":[]}}' yt "ytt -l en $url")
+  has 'ytt: other languages only are not a failed download' 'no transcript available' "$out"
+  lacks 'ytt: other languages only are not blamed on cookies' cookies "$out"
+  eq 'ytt: uploader captions in another language, video language unknown' text \
+    "$(YT_SUBS=manual:zh YT_JSON='{"language":null,"subtitles":{"live_chat":[],"zh":[]}}' yt "ytt $url")"
+  eq 'ytt: the exact language before a shorter one' text \
+    "$(YT_SUBS=manual:zh-Hans YT_JSON='{"language":"zh-Hans","subtitles":{"zh-TW":[],"zh-Hans":[]}}' yt "ytt $url")"
+  has 'ytt: not in another language when the video has one' 'no transcript available' \
+    "$(YT_SUBS=manual:de YT_JSON='{"language":"fr","subtitles":{"de":[]}}' yt "ytt $url")"
 else
   skip 'yt2note on a stub video' 'no jq'
 fi
