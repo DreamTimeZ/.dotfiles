@@ -484,6 +484,10 @@ if (( $+commands[jq] )); then
   eq 'yt2note: no progress line is left when there is no temp folder' '' \
     "$(yt "_yt2note_timer_start() { print timer }; TMPDIR=$WORK/none; yt2note -rn -d d $url 2>/dev/null")"
 
+  print -r -- mine >| $WORK/vault/d/Title.md
+  yt "yt2note -r -d d $url" >/dev/null
+  eq 'yt2note: a note stays when nobody can answer' mine "$(<$WORK/vault/d/Title.md)"
+
   YT_TITLE='???' yt "yt2note -r -d e $url" >/dev/null
   YT_TITLE='.NET 9' yt "yt2note -r -d e $url" >/dev/null
   eq 'yt2note: no hidden notes' $'NET 9.md\nUntitled.md\nc.md' "$(LC_ALL=C ls -A $WORK/vault/e)"

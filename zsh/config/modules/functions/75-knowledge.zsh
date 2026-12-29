@@ -952,7 +952,7 @@ status:
             local _reply=""
             zdotfiles_warn "yt2note: file already exists: ${filepath#${OBSIDIAN_VAULT%/}/}"
             while read -t 0 -k 1 2>/dev/null; do :; done
-            vared -p "  [Enter=overwrite / n=cancel] " _reply
+            vared -p "  [Enter=overwrite / n=cancel] " _reply || { zdotfiles_error "yt2note: no answer, note kept"; return 1; }
             case "$_reply" in
                 ""|[yY]) ;;
                 *) zdotfiles_info "yt2note: cancelled"; return 0 ;;
