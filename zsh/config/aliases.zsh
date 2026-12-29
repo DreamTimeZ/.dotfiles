@@ -1,8 +1,7 @@
 # .zshrc ("Agent Shells") removes every alias without a tty, so an agent's `zsh -ic 'alias NAME'`
 # never finds one. Check with:
 #   zsh -ic 'for f in modules aliases local; do source $ZDOTFILES_CONFIG_DIR/$f.zsh; done; alias NAME'
-# `ls`, `l`, `ll` and `la` show the fallback there: the eza block below skips without a tty on stdin, as
-# it does in a real terminal while the instant prompt is active.
+# `ls`, `l`, `ll` and `la` show the fallback there: the eza block below skips in an agent's shell.
 
 alias sudo=' sudo'  # Leading space triggers HIST_IGNORE_SPACE
 
@@ -155,8 +154,9 @@ if zdotfiles_has_command zoxide; then
 fi
 
 # eza 0.23.0 reads file names from stdin when given no path operand and a non-tty stdin, and no
-# flag disables it (still so in 0.23.5, 2026-12-29).
-if zdotfiles_has_command eza && [[ -t 0 ]]; then
+# flag disables it (still so in 0.23.5, 2026-12-29). Not `[[ -t 0 ]]`: while this file loads, Powerlevel10k's
+# instant prompt points stdin at /dev/null in a real terminal too.
+if zdotfiles_has_command eza && (( ! ${_AGENT_SHELL:-0} )); then
     alias ls='eza --color=auto --group-directories-first'
     alias l='eza -l --color=auto --group-directories-first'
     alias ll='eza -l --color=auto --group-directories-first --icons=auto'

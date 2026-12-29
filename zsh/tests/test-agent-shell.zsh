@@ -83,12 +83,15 @@ fi
 # Stands in for Powerlevel10k's instant prompt, which skips itself under `zsh -c`
 mkdir $WORK/cache
 print -r -- 'exec 0</dev/null' >| "$WORK/cache/p10k-instant-prompt-${(%):-%n}.zsh"
-print -r -- 'print -r -- "RESULT sudo=${+aliases[sudo]} nullglob=$options[nullglob] caseglob=$options[caseglob] history=${+HISTFILE} gnu=${+functions[cat]}."' >| $WORK/tty.zsh
+mkdir $WORK/bin
+print -r -- '#!/bin/sh' >| $WORK/bin/eza
+chmod +x $WORK/bin/eza
+print -r -- 'print -r -- "RESULT eza=${+aliases[lt]} sudo=${+aliases[sudo]} nullglob=$options[nullglob] caseglob=$options[caseglob] history=${+HISTFILE} gnu=${+functions[cat]}."' >| $WORK/tty.zsh
 # exec: a plain child would run this script's EXIT trap and delete $WORK. So would one that is closed
 # before its exec, hence no probe terminal first.
 terminal() { # $1: name, $2: expected, $3: zsh arguments, $4: CLAUDECODE
   local out= line
-  if ! zmodload zsh/zpty 2>/dev/null || ! zpty term "CLAUDECODE=${4-} XDG_CACHE_HOME=$WORK/cache ZDOTDIR=$WORK exec zsh $3" 2>/dev/null; then
+  if ! zmodload zsh/zpty 2>/dev/null || ! zpty term "CLAUDECODE=${4-} PATH=$WORK/bin:${(q)PATH} XDG_CACHE_HOME=$WORK/cache ZDOTDIR=$WORK exec zsh $3" 2>/dev/null; then
     skip "$1" 'no pseudo-terminal'
     return
   fi
@@ -97,9 +100,9 @@ terminal() { # $1: name, $2: expected, $3: zsh arguments, $4: CLAUDECODE
   out=${out##*RESULT }
   eq "$1" "$2" "${out%%.*}"
 }
-terminal 'a real terminal keeps its aliases and options' 'sudo=1 nullglob=on caseglob=off history=1 gnu=0' "-ic 'source $WORK/tty.zsh'"
-terminal 'a real terminal opened by Claude Code also gets the GNU tools' 'sudo=1 nullglob=on caseglob=off history=1 gnu='$gnu "-ic 'source $WORK/tty.zsh'" 1
-terminal 'non-interactive in a real terminal' 'sudo=0 nullglob=off caseglob=on history=0 gnu='$gnu "-fc 'source $WORK/.zshrc; source $WORK/tty.zsh'"
+terminal 'a real terminal keeps its aliases and options' 'eza=1 sudo=1 nullglob=on caseglob=off history=1 gnu=0' "-ic 'source $WORK/tty.zsh'"
+terminal 'a real terminal opened by Claude Code also gets the GNU tools' 'eza=1 sudo=1 nullglob=on caseglob=off history=1 gnu='$gnu "-ic 'source $WORK/tty.zsh'" 1
+terminal 'non-interactive in a real terminal' 'eza=0 sudo=0 nullglob=off caseglob=on history=0 gnu='$gnu "-fc 'source $WORK/.zshrc; source $WORK/tty.zsh'"
 
 print -r -- '---'
 print -r -- "$PASS passed, $FAIL failed, $SKIP skipped"
