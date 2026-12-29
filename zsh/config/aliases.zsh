@@ -173,12 +173,12 @@ else
         alias ls='ls -G'
         alias ll='ls -lhG'
         alias la='ls -lAhG'
-        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -lhG "${f[@]}"; }
+        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -ldhG "${f[@]}"; }
     else
         alias ls='ls --color=auto'
         alias ll='ls -lh --color=auto'
         alias la='ls -lAh --color=auto'
-        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -lh --color=auto "${f[@]}"; }
+        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -ldh --color=auto "${f[@]}"; }
     fi
 fi
 
