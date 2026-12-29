@@ -1,13 +1,5 @@
-# ===============================
-# GIT FUNCTIONS
-# ===============================
-
-# Print the .git directories and files below DIR, at most DEPTH levels deep (empty:
-# any depth). A folder that cannot be read gives an error line instead of a path.
-# Usage: _dirty_scan DIR DEPTH
 _dirty_scan() {
     local dir="$1" depth="$2" name
-    # Dependency/cache directories that contain many non-user repos
     local -a excluded=(
         node_modules vendor target __pycache__ .cache .cargo .npm .pnpm .nvm .pyenv
         .rustup .local .gradle .m2 .gem .vscode-server .cursor-server .claude Library
@@ -15,7 +7,8 @@ _dirty_scan() {
     )
     local -a args=()
 
-    # fd is 5-10x faster than find, about 3x with the one thread it gets on macOS
+    # fd is 11x faster than find with 18 threads, about 3x with the one thread it gets on
+    # macOS (2026-12-29)
     if (( $+commands[fd] )); then
         for name in "${excluded[@]}" go/pkg; do args+=(--exclude "$name"); done
         [[ -z "$depth" ]] || args+=(--max-depth "$depth")
@@ -33,9 +26,8 @@ _dirty_scan() {
     fi
 }
 
-# Runs SCRIPT in sh workers in parallel, N arguments from stdin each, and prints their
-# lines sorted. Each worker writes to a file of its own: in a shared pipe long output of
-# several workers gets mixed up, which loses repos and puts names where numbers belong.
+# Each worker writes to a file of its own: in a shared pipe long output of several
+# workers gets mixed up, which loses repos and puts names where numbers belong.
 _dirty_parallel() {
     emulate -L zsh
     local out
@@ -52,20 +44,19 @@ _dirty_parallel() {
 # Multi-repo git status scanner
 dirty() {
     setopt LOCAL_OPTIONS NO_MONITOR NO_NOTIFY
-    set +x  # Ensure xtrace is off
+    set +x
 
     local depth="" mode="default" target=""
     local -i fetch=0 i
-    local -ri max_lines=20  # files and commits listed per repo
-    local -ri branch_jobs=8  # branches of one repo compared at the same time
+    local -ri max_lines=20
+    local -ri branch_jobs=8
     local timeout_sec="${DIRTY_FETCH_TIMEOUT:-30}"
     local connect_timeout="${DIRTY_CONNECT_TIMEOUT:-5}"
-    # Both are interpolated into a sh -c body below; a non-numeric value (e.g.
-    # from a malicious direnv .envrc) would inject shell. Enforce numeric.
+    # Both are interpolated into a sh -c body below, where a non-numeric value (e.g.
+    # from a malicious direnv .envrc) would inject shell.
     [[ "$timeout_sec" =~ ^[0-9]+$ ]] || { zdotfiles_error "DIRTY_FETCH_TIMEOUT must be numeric: $timeout_sec"; return 1; }
     [[ "$connect_timeout" =~ ^[0-9]+$ ]] || { zdotfiles_error "DIRTY_CONNECT_TIMEOUT must be numeric: $connect_timeout"; return 1; }
 
-    # Parse arguments (supports combined short flags like -fp)
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -h|--help)
@@ -122,7 +113,6 @@ EOF
 
     target="${target:-$HOME}"
 
-    # Validate target
     if [[ ! -d "$target" ]]; then
         if [[ ! -e "$target" ]]; then
             zdotfiles_error "Path not found: $target"
@@ -136,14 +126,12 @@ EOF
     # Absolute like the paths git reports, so a worktree found twice counts once
     target="${target:A}"
 
-    # Warn about scanning very broad directories
     case "$target" in
         /|/home|/usr|/mnt) zdotfiles_warn "Scanning '${target}' may take a long time" ;;
     esac
 
     local -a found=("${(@f)$(_dirty_scan "$target" "$depth")}")
-    # ~/.claude is excluded to avoid plugin/cache noise; scan skills explicitly,
-    # but only when they fall under the requested target
+    # ~/.claude is excluded to avoid plugin/cache noise, so scan skills explicitly
     local skills_dir="${HOME:A}/.claude/skills"
     if [[ -z "$depth" && -d "$skills_dir" && "$skills_dir/" == "${target%/}"/* ]]; then
         found+=("${(@f)$(_dirty_scan "$skills_dir" "")}")
@@ -191,7 +179,6 @@ EOF
 
     (( ${#repos} || ${#scan_errors} )) || { echo "No git repositories found"; return 0; }
 
-    # Parallel fetch if requested - connect timeout for fast VPN-off detection
     local -a fetch_failures=()
     if (( fetch && ${#repos} )); then
         local failure_output
@@ -231,7 +218,6 @@ EOF
         worker_args+=("$i" "${trees[i]}" "$entry")
     done
 
-    # Parallel status checks (all worktrees at once)
     # Output: INDEX<TAB>STATUS<TAB>FILES<TAB>BEHIND<TAB>UNPUSHED<TAB>UNSURE<TAB>COMMITS,
     # where STATUS and COMMITS are lists split by \037, "-" if empty: read collapses
     # adjacent tabs. UNSURE is how many of UNPUSHED may be pushed after all. The index
@@ -331,7 +317,6 @@ EOF
         red=$'\e[31m' magenta=$'\e[35m' grey=$'\e[38;5;242m' reset=$'\e[39m'
     fi
 
-    # Each element is the printed text of one worktree
     local -a dirty_repos=() unpushed_repos=() needs_pull_repos=() unreadable=()
     local index status_raw files behind unpushed unsure commits_raw line label hash ref
 
@@ -344,7 +329,6 @@ EOF
             continue
         fi
 
-        # Check for uncommitted changes
         if (( files > 0 )); then
             entry="$repo"
             for line in "${(@ps:\037:)${status_raw%$'\037'}}"; do
@@ -365,7 +349,6 @@ EOF
             dirty_repos+=("$entry")
         fi
 
-        # Check for unpushed commits
         if [[ "$unpushed" == error ]]; then
             unreadable+=("$repo ${red}[git log failed]${reset}")
         elif (( unpushed > 0 )); then
@@ -382,7 +365,6 @@ EOF
             unpushed_repos+=("$entry")
         fi
 
-        # Check for commits to pull
         if (( fetch && behind > 0 )); then
             needs_pull_repos+=("$repo ${magenta}[${behind} behind]${reset}")
         fi
@@ -394,10 +376,8 @@ EOF
     (( ${#scan_errors} > max_lines )) && \
         unreadable+=("... and $(( ${#scan_errors} - max_lines )) more not scanned")
 
-    # "Nothing found" only holds when everything could be checked
     local -i complete=$(( ${#fetch_failures} + ${#unreadable} == 0 ))
 
-    # Output based on mode
     case "$mode" in
         push)
             (( ${#unpushed_repos} || ! complete )) || echo "No unpushed commits"
@@ -433,7 +413,6 @@ EOF
         for entry in "${unreadable[@]}"; do print -r -- "$entry"; done
     fi
 
-    # Show fetch failures if any
     if (( ${#fetch_failures} )); then
         echo ""
         print -r -- "${white}━━━ Unreachable ━━━${reset}"
@@ -448,15 +427,12 @@ EOF
         print -r -- "${grey}  check VPN or network if unexpected${reset}"
     fi
 
-    # Summary
     print -r -- "${grey}(${#repos} repos scanned)${reset}"
 }
 
-# Only define git fuzzy functions if both git and fzf are available
 if zdotfiles_has_command git && zdotfiles_has_command fzf; then
     # Fuzzy Git branch switcher
     fbr() {
-        # Check if we're in a git repository
         if ! git rev-parse --git-dir >/dev/null 2>&1; then
             zdotfiles_error "Not in a git repository"
             return 1
@@ -472,7 +448,6 @@ if zdotfiles_has_command git && zdotfiles_has_command fzf; then
 
     # Fuzzy Git file opener
     fgf() {
-        # Check if we're in a git repository
         if ! git rev-parse --git-dir >/dev/null 2>&1; then
             zdotfiles_error "Not in a git repository"
             return 1

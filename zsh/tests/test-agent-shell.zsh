@@ -1,5 +1,4 @@
 #!/usr/bin/env zsh
-# What Claude Code and Codex get from .zshrc, and what a real terminal keeps.
 set -uo pipefail
 
 DIR=${0:A:h}
@@ -24,7 +23,6 @@ FILES=$WORK/files
 mkdir -p $FILES/sub
 touch $FILES/.hidden $FILES/keep.png $FILES/sub/deep.log
 
-# The profile's own output goes to stderr, only the probe reaches the result.
 CHECK=$WORK/check.zsh
 cat >| $CHECK <<'EOF'
 print -r -- "aliases=${#aliases}"

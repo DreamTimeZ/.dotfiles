@@ -1,10 +1,5 @@
-# ===============================
-# NETWORK FUNCTIONS
-# ===============================
-
-# Display local network interfaces with IPs and MAC addresses
+# Display local network interfaces with IPs (MAC addresses only in the ifconfig fallback)
 ip-local() {
-    # Use 'ip' command (Linux/WSL) or fallback to 'ifconfig' (macOS)
     if zdotfiles_has_command ip; then
         ip -o addr show | awk '
         BEGIN {
@@ -44,7 +39,6 @@ ip-local() {
             }
         }' | sort -u
     elif zdotfiles_has_command ifconfig; then
-        # Fallback for macOS
         ifconfig | awk '
         /^[a-z]/ {
             iface = $1; gsub(/:/, "", iface)
@@ -162,7 +156,6 @@ USAGE
         fi
     fi
 
-    # Strip last octet only when a full IPv4 was provided/detected
     if [[ "$prefix" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         prefix="${prefix%.*}"
     fi
@@ -206,7 +199,6 @@ USAGE
         return 1
     fi
 
-    # OUI vendor DB shipped with nmap; graceful blank if unavailable
     for p in /opt/homebrew/share/nmap/nmap-mac-prefixes \
              /home/linuxbrew/.linuxbrew/share/nmap/nmap-mac-prefixes \
              /usr/local/share/nmap/nmap-mac-prefixes \
@@ -214,14 +206,12 @@ USAGE
         [[ -r "$p" ]] && { oui_db="$p"; break; }
     done
 
-    # Default gateway (used to tag the [gw] row); only meaningful when scanning the default-route subnet
     if zdotfiles_is_macos; then
         gateway=$(route -n get default 2>/dev/null | awk '/gateway:/ {print $2}')
     elif zdotfiles_has_command ip; then
         gateway=$(ip route show default 2>/dev/null | awk '/^default/ {print $3; exit}')
     fi
 
-    # Local IPs (for [self] tagging)
     if zdotfiles_is_macos; then
         for if_name in $(ifconfig -l); do
             [[ "$if_name" == "lo0" ]] && continue
@@ -232,7 +222,6 @@ USAGE
         self_ips=("${(@f)$(ip -4 -o addr show scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4}')}")
     fi
 
-    # Pass 1: look up MAC + vendor per live IP, count MAC occurrences for [dup] detection
     for ip_addr in "${live_ips[@]}"; do
         if zdotfiles_has_command ip; then
             mac=$(print -r -- "$arp_dump" | awk -v ip="$ip_addr" '$1 == ip && $5 ~ /:/ {print $5; exit}')
@@ -251,7 +240,6 @@ USAGE
         vendor_by_ip[$ip_addr]="$vendor"
     done
 
-    # Pass 2: build raw rows (TSV) with cross-row tags, sort, then format
     local -a raw_rows
     for ip_addr in "${live_ips[@]}"; do
         mac="${mac_by_ip[$ip_addr]}"
@@ -260,7 +248,6 @@ USAGE
         rand_tag=""
         if [[ "$mac" == *:*:*:*:*:* ]]; then
             octets=(${(s.:.)mac})
-            # U/L bit (bit 1 of first octet) set => locally-administered / randomized MAC
             first_octet="${octets[1]}"
             (( (0x${first_octet} & 2) != 0 )) && rand_tag="[rand]"
         fi
@@ -285,7 +272,6 @@ USAGE
         raw_rows+=("${ip_addr}"$'\t'"${mac:-?}"$'\t'"${vendor}"$'\t'"${tags}")
     done
 
-    # Colors only when stdout is a TTY (so pipes/redirections get clean data)
     local cyan="" gray="" reset=""
     if [[ -t 1 ]]; then
         cyan=$'\033[1;36m'
@@ -301,16 +287,11 @@ USAGE
     echo "${#live_ips[@]} responders on ${prefix}.0/24" >&2
 }
 
-# Provider adapters for net-check. Each prints one TSV row
-# (provider, latency_ms, down_mbps, up_mbps, quality) or returns non-zero.
-
 _net_check_cloudflare() {
     local json
     # --auto-save false: the CLI persists a run history by default, and a shell
     # helper should not accrete state on disk without being asked to.
     json=$(cloudflare-speed-cli --json --auto-save false 2>/dev/null) || return 1
-    # Absent fields become "?" rather than 0, so a provider that failed to
-    # measure is never rendered as having measured zero.
     print -r -- "$json" | jq -r '
         [ "Cloudflare",
           (.idle_latency.median_ms // "?"),
@@ -322,12 +303,10 @@ _net_check_cloudflare() {
 
 _net_check_apple() {
     local json
-    # networkQuality reports throughput in bits/s, the table shows Mbit/s
     local -r bits_per_mbit=1000000
     # -s forces upload and download to run sequentially. By default they run at
-    # once, so the upload competes with the download and reads far under line
-    # speed (28-160 Mbps against a 624 Mbps downstream, against 257 with -s,
-    # which matches Cloudflare within 1%). -s also replaces the single
+    # once, so the upload competes with the download and reads 11-62% of its -s
+    # value, which matches Cloudflare within 1%. -s also replaces the single
     # top-level responsiveness field that parallel mode emits with per-phase
     # dl_/ul_responsiveness, so RPM is read from those.
     json=$(networkQuality -s -c 2>/dev/null) || return 1
@@ -357,12 +336,12 @@ _net_check_apple() {
 net-check() {
     local all=0 provider row attempted=0
     local -a providers rows
-    # Flag a cross-provider gap only once it exceeds what a single provider
-    # varies by between runs on a consumer link (Wi-Fi swings by ~3x), below
-    # which a "disagreement" is just noise being reported as a finding.
+    # A cross-provider gap below this ratio counts as noise between runs on a
+    # consumer link. On Wi-Fi a single provider swings by ~3x between runs, so
+    # a flagged gap can still be noise there.
     local -r divergence_ratio=2
     # A saturating test leaves the link perturbed, so whatever runs next reads
-    # low: 157-207 Mbps back-to-back against 490-624 standalone. A gap this long
+    # low: about a third of its standalone value back-to-back. A gap this long
     # brings the providers within 1-10% of each other, against the 2.9x split
     # they showed back-to-back. Sufficient at this length, not shown minimal.
     local -r settle_seconds=10
@@ -459,7 +438,6 @@ USAGE
 
     (( ${#rows[@]} == 0 )) && return 1
 
-    # Colors only when stdout is a TTY (so pipes/redirections get clean data)
     local cyan="" gray="" bold="" reset=""
     if [[ -t 1 ]]; then
         cyan=$'\033[1;36m'
@@ -499,7 +477,6 @@ USAGE
     }'
 }
 
-# Only define network functions if required tools are available
 if zdotfiles_has_command tcpdump; then
     # Network packet sniffing function
     sniff() {
@@ -509,7 +486,6 @@ if zdotfiles_has_command tcpdump; then
             return 1
         fi
 
-        # Validate port number
         if ! [[ "$1" =~ ^[0-9]+$ ]] || (( $1 < 1 || $1 > 65535 )); then
             zdotfiles_error "Invalid port number: $1 (must be 1-65535)"
             return 1
@@ -529,7 +505,6 @@ if zdotfiles_has_command nmap; then
             return 1
         fi
 
-        # Basic target validation (prevent command injection)
         if [[ "$1" =~ "[;&|]" ]]; then
             zdotfiles_error "Invalid characters in target: $1"
             return 1

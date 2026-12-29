@@ -1,9 +1,7 @@
-# macOS: platform-specific applications and tools
-
 cask "hammerspoon"          # automation and window management
 cask "karabiner-elements"   # keyboard remapping
 cask "espanso"              # cross-platform text expander
 brew "mas"                  # Mac App Store CLI
 brew "iproute2mac"          # Linux ip command for macOS
-brew "coreutils"            # GNU coreutils (macOS lacks timeout, .zshrc gives Claude gcat, ghead, gmktemp)
+brew "coreutils"            # GNU coreutils (older macOS lacks timeout, 27.3 has it, .zshrc gives Claude gcat, ghead, gmktemp)
 brew "diffutils"            # GNU diff (Apple diff fails on piped input in the Claude sandbox)

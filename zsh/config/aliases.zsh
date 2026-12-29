@@ -1,19 +1,11 @@
-# ===============================
-# ALIASES - Clean & Focused
-# ===============================
 # .zshrc ("Agent Shells") removes every alias without a tty, so an agent's `zsh -ic 'alias NAME'`
 # never finds one. Check with:
 #   zsh -ic 'for f in modules aliases local; do source $ZDOTFILES_CONFIG_DIR/$f.zsh; done; alias NAME'
 # `ls`, `l`, `ll` and `la` show the fallback there: the eza block below skips without a tty on stdin, as
 # it does in a real terminal while the instant prompt is active.
 
-# Security: Proper sudo history exclusion using leading space
 alias sudo=' sudo'  # Leading space triggers HIST_IGNORE_SPACE
 
-# ===============================
-# VERSION CONTROL (Git)
-# ===============================
-# Aliases follow oh-my-zsh naming conventions
 if zdotfiles_has_command git; then
     # Status and staging
     alias gs='git status'
@@ -85,7 +77,6 @@ if zdotfiles_has_command git; then
     alias gtagd='git tag -d'
 fi
 
-# LazyGit
 if zdotfiles_has_command lazygit; then
     alias lg='lazygit'
 fi
@@ -113,31 +104,21 @@ if zdotfiles_is_wsl; then
     (( $+functions[compdef] )) && compdef gitw=git
 fi
 
-# ===============================
-# EDITOR AND DEVELOPMENT TOOLS
-# ===============================
-
-# Neovim
 if zdotfiles_has_command nvim; then
     alias vi='nvim'
     alias vim='nvim'
 fi
 
-# tldr with proper globbing
 if zdotfiles_has_command tldr; then
     alias tldr='noglob tldr'
 fi
 
-# ===============================
-# TERMINAL MULTIPLEXER
-# ===============================
 if zdotfiles_has_command tmux; then
     alias t='tmux'
     alias ta='tmux attach'
     alias tls='tmux list-sessions'
     alias tkill='tmux kill-session -t'
 
-    # Dev session shortcuts (requires 'dev' script)
     if zdotfiles_has_command dev; then
         alias devc='dev --cmd claude'
         alias dev4='dev 2x2'
@@ -155,11 +136,6 @@ if zdotfiles_has_command tmux; then
     alias tsh='tmux-help'
 fi
 
-# ===============================
-# NAVIGATION AND FILE OPERATIONS
-# ===============================
-
-# Directory navigation
 alias ..='builtin cd ..'
 alias ...='builtin cd ../..'
 alias ....='builtin cd ../../..'
@@ -168,7 +144,6 @@ alias ......='builtin cd ../../../../..'
 alias .......='builtin cd ../../../../../..'
 alias ........='builtin cd ../../../../../../..'
 
-# Zoxide integration - enabled by default (non-breaking)
 if zdotfiles_has_command zoxide; then
     alias cdi='zi'
     if zdotfiles_has_command fzf; then
@@ -180,7 +155,7 @@ if zdotfiles_has_command zoxide; then
 fi
 
 # eza 0.23.0 reads file names from stdin when given no path operand and a non-tty stdin, and no
-# flag disables it (still so in 0.23.5, 2026-08-19).
+# flag disables it (still so in 0.23.5, 2026-12-29).
 if zdotfiles_has_command eza && [[ -t 0 ]]; then
     alias ls='eza --color=auto --group-directories-first'
     alias l='eza -l --color=auto --group-directories-first'
@@ -190,9 +165,6 @@ if zdotfiles_has_command eza && [[ -t 0 ]]; then
     alias lt='eza --tree --level=2 --color=auto --icons=auto'
     alias ltree='eza --tree --level=3 --color=auto --icons=auto'
     # lh: list hidden files only (function required to handle empty case)
-    # - .[^.]*(N) matches hidden files excluding . and ..
-    # - (N) = null glob: no error if no matches
-    # - Function prevents eza from listing all files when no hidden files exist
     lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && eza -ld --color=auto --icons=auto "${f[@]}"; }
 else
     # Fallback: standard ls with color support
@@ -213,28 +185,21 @@ fi
 # Core utilities - keeping standard behavior for predictable output
 # Use 'mkdir -pv', 'df -h', 'du -h' manually when needed
 
-# Safe file operations - explicit interactive variants
 alias cpi='cp -iv'      # Interactive copy - asks before overwrite
 alias mvi='mv -iv'      # Interactive move - asks before overwrite
-alias rmi='rm -Iv'      # Interactive remove - asks before delete
+alias rmi='rm -Iv'      # Interactive remove - asks once, only for more than 3 files or a recursive delete
 
-# ===============================
-# NETWORKING TOOLS
-# ===============================
 # Show listening ports - runtime detection with fallbacks
-# Note: macOS lsof and /proc fallback show TCP only; Linux ss/netstat show TCP and UDP
 ports() {
     if zdotfiles_is_macos; then
         lsof -i -P -n | grep LISTEN
     elif (( $+commands[ss] )); then
-        # LISTEN=TCP listening, UNCONN=UDP listening (connectionless)
         ss -tuln | grep -E 'LISTEN|UNCONN'
     elif (( $+commands[netstat] )); then
         netstat -tuln | grep -E 'LISTEN|UNCONN'
     elif (( $+commands[lsof] )); then
         lsof -i -P -n | grep LISTEN
     elif [[ -r /proc/net/tcp ]]; then
-        # Fallback: parse /proc directly (TCP only)
         print "Proto\tLocal Address"
         awk 'NR>1 && $4=="0A" {
             split($2,a,":"); printf "tcp\t0.0.0.0:%d\n", strtonum("0x"a[2])
@@ -267,9 +232,6 @@ flushdns() {
 alias ipv4='curl -s --connect-timeout 5 --max-time 10 https://ipv4.icanhazip.com'
 alias ipv6='curl -s --connect-timeout 5 --max-time 10 https://ipv6.icanhazip.com'
 
-# ===============================
-# CONTAINERIZATION (Docker)
-# ===============================
 if zdotfiles_has_command docker; then
     # Essential docker commands
     alias d='docker'
@@ -292,10 +254,6 @@ if zdotfiles_has_command docker; then
     alias dprune-all='docker system prune -a'
 fi
 
-
-# ===============================
-# KUBERNETES
-# ===============================
 if zdotfiles_has_command kubectl; then
     alias k='kubectl'
     alias kgp='kubectl get pods'
@@ -307,9 +265,6 @@ if zdotfiles_has_command kubectl; then
     alias kexec='kubectl exec -it'
 fi
 
-# ===============================
-# PYTHON PACKAGE MANAGEMENT (uv)
-# ===============================
 if zdotfiles_has_command uv; then
     # Core commands
     alias uvr='uv run'
@@ -325,18 +280,11 @@ if zdotfiles_has_command uv; then
     alias pyt='uv run pytest'
 fi
 
-# ===============================
-# SECURITY & MONITORING TOOLS
-# ===============================
 if zdotfiles_has_command gitleaks; then
     alias gleak='gitleaks detect --verbose'
     alias gleaks='gitleaks protect --staged --verbose'
 fi
 
-
-# ===============================
-# AI TOOLS
-# ===============================
 if zdotfiles_has_command claude; then
     alias c='claude'
 
@@ -349,13 +297,12 @@ if zdotfiles_has_command claude; then
     claudep() { claude -p "$@"; }
     cbare() { claude --bare "$@"; }
 
-    # Tool-restricted variants
+    # Variants with pre-approved tools (--allowedTools restricts nothing, --tools would)
     claudew() { claude --allowedTools "WebFetch,WebSearch" "$@"; }
     claudef() { claude --allowedTools "Glob,Grep,Read" "$@"; }
     claudet() { claude --allowedTools "Edit,Write,Bash,WebFetch,WebSearch" "$@"; }
 
-    # Claude Code + fabric patterns (uses Claude subscription instead of API)
-    # Fetch/update fabric patterns from GitHub
+    # Fabric patterns run through Claude Code, so no API key is needed
     _cfab_fetch_patterns() {
         local patterns_dir="$1"
         local repo_url="https://github.com/danielmiessler/fabric.git"
@@ -464,18 +411,12 @@ if zdotfiles_has_command claude; then
 
 fi
 
-# ===============================
-# ARCHIVE TOOLS
-# ===============================
-# sevenzip installs as 7zz. A function, because .zshrc removes aliases for agents.
+# For installs that bring only 7zz (Homebrew's sevenzip 26.06 has its own 7z). A function, because .zshrc
+# removes aliases for agents.
 if zdotfiles_has_command 7zz && ! zdotfiles_has_command 7z; then
     function 7z { 7zz "$@"; }
 fi
 
-# ===============================
-# SYSTEM AND UTILITY
-# ===============================
-# his='history' - removed, conflicts with atuin
 alias cls='clear'
 alias reload='exec zsh'              # Restart shell (fresh state)
 alias src='source "${ZDOTFILES_DIR:-$HOME/.dotfiles}/zsh/.zshrc"'  # Reload config
@@ -486,10 +427,7 @@ alias env-grep='env | grep -i'
 # Process management
 alias psg='ps aux | grep -v grep | grep'
 
-# Disk usage helpers
-# ducks: show directory sizes sorted by size (usage: ducks [count])
-# - ./*(N) matches regular files/dirs, ./.[!.]*(N) matches hidden (excluding . and ..)
-# - (N) = null glob qualifier: no error if pattern matches nothing
+# ducks: show file and directory sizes sorted by size (usage: ducks [count])
 ducks() {
     emulate -L zsh
     du -cks ./*(N) ./.[!.]*(N) 2>/dev/null | sort -rn | head -n "${1:-15}"
@@ -515,12 +453,7 @@ biggest() {
     fi
 }
 
-# ===============================
-# OVERRIDE FUNCTIONS
-# ===============================
-# These functions allow users to opt-in to command overrides
-# Usage: Call these functions in your local configuration
-
+# Opt-in command override: call it in your local configuration
 use_interactive_file_ops() {
     alias cp='cp -iv'
     alias mv='mv -iv'

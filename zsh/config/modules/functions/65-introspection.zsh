@@ -1,21 +1,12 @@
-# ===============================
-# CONFIG INTROSPECTION
-# ===============================
-
-# zh: fzf picker over every dotfiles-authored alias, function, export, and
-# keybinding (public repo + private layers). Parses the authored files, not
-# the live shell, so generated wrappers (grc) and plugin noise never appear
-# and every row carries its source file and layer tag.
-# Core flags exist since fzf 0.20 (semantics validated on 0.73). The ctrl-t
-# type cycle needs transform-query (fzf 0.36) and is version-gated, so an
-# older fzf keeps a working picker without the bind.
+# zh parses the authored files, not the live shell, so generated wrappers
+# (grc) and plugin noise never appear.
+# Core flags exist since fzf 0.20 (semantics validated on 0.73).
 
 # Emit one TSV row per definition: TYPE NAME TAG FILE LINE DESC.
-# Args: $1 = fixed-string body filter ("" = none), $2 = keybindings.md path
-# ("" = skip), $3.. = zsh files to parse. POSIX awk only (BSD/gawk/mawk).
-# Known residuals (verified absent today, cosmetic if they ever appear): a
-# heredoc line that exactly mimics a definition adds one bogus row; an
-# unbalanced literal brace inside a string skews the depth gate.
+# POSIX awk only (BSD/gawk/mawk).
+# Known residuals (cosmetic if they ever appear): a heredoc line that exactly
+# mimics a definition adds one bogus row, an unbalanced literal brace inside
+# a string skews the depth gate.
 _zh_rows() {
     local pat="$1" kbmd="$2"
     shift 2
@@ -23,8 +14,6 @@ _zh_rows() {
     # breaking the fixed-string contract for patterns like "a\nb".
     (( $# )) && ZH_PAT="$pat" awk '
         BEGIN { pat = ENVIRON["ZH_PAT"] }
-        # First "#" preceded by whitespace with even quote parity starts a
-        # trailing comment (a "#" inside a quoted value has odd parity).
         function tcomment(s,    i, n, ch, sq, dq, prev, t) {
             n = length(s)
             for (i = 1; i <= n; i++) {
@@ -46,8 +35,6 @@ _zh_rows() {
             return s
         }
         function clean(s) { gsub(/\t/, " ", s); return s }
-        # In body-filter mode rows are buffered until the definition span
-        # ends; without a filter they print immediately.
         function emit(row, defline) {
             if (pat == "") { print row; return }
             flush()
@@ -69,8 +56,6 @@ _zh_rows() {
             else                                                tag = "public"
         }
         span && index($0, pat) > 0 { hit = 1 }
-        # Description block: first comment line wins; banners, blank
-        # comments, and shellcheck pragmas poison the block.
         /^[[:space:]]*#/ {
             if (!cblock) {
                 cblock = 1
@@ -80,8 +65,8 @@ _zh_rows() {
             next
         }
         {
-            # Definitions count only at brace depth 0: function-body aliases
-            # and runtime exports are not config-level definitions.
+            # Function-body aliases and runtime exports are not config-level
+            # definitions.
             if (depth == 0) {
                 # The regex below has an unpaired brace char. Its trailing
                 # comment carries the closer ON THE CODE LINE (pure comment
@@ -155,10 +140,8 @@ _zh_rows() {
 
 # Render the selected display line in the fzf preview pane. Serialized into
 # the fzf subshell via typeset -f, so it must not call other dotfiles
-# helpers. Args: $1 = whole selected line ({}), $2 = bat available (0/1).
-# Parsing the line here mirrors esp and the Enter recovery: one idiom, no
-# reliance on fzf field-token delimiter-stripping semantics. Read-only:
-# extracts text with awk, never evaluates parsed content.
+# helpers. Parsing the line here mirrors esp and the Enter recovery: one
+# idiom, no reliance on fzf field-token delimiter-stripping semantics.
 _zh_preview() {
     local has_bat="$2" type file line
     IFS=$'\t' read -r type file line <<< "$(print -r -- "$1" | awk -F"│" '{
@@ -176,7 +159,6 @@ _zh_preview() {
             ' "$file"
             ;;
         function)
-            # Preceding comment block, then the brace-matched body.
             awk -v L="$line" '
                 NR < L && /^[[:space:]]*#/ { c = c $0 "\n"; next }
                 NR < L { c = ""; next }
@@ -190,7 +172,6 @@ _zh_preview() {
             ' "$file" | if (( has_bat )); then bat --language=zsh --color=always --style=plain; else cat; fi
             ;;
         *)
-            # Alias or export: preceding comment block plus the definition.
             awk -v L="$line" '
                 NR < L && /^[[:space:]]*#/ { c = c $0 "\n"; next }
                 NR < L { c = ""; next }
@@ -200,9 +181,8 @@ _zh_preview() {
     esac
 }
 
-# Cycle the type anchor of the fzf query: all -> alias -> function ->
-# export -> keybinding -> all, preserving any other query terms.
-# Serialized into the fzf subshell. Arg: $1 = current query ({q}).
+# Cycle the type anchor of the fzf query, preserving any other query terms.
+# Serialized into the fzf subshell.
 _zh_cycle() {
     printf "%s\n" "$1" | awk '{
         r = $0
@@ -282,9 +262,8 @@ zh() {
     local kbmd="$zdir/docs/keybindings.md"
     [[ -r "$kbmd" ]] || kbmd=""
 
-    # Layer selection happens here: the default globs only current-platform
-    # dirs, -a widens to every platform and machine. (N) makes every missing
-    # layer (private repo absent, no machine dir) degrade silently.
+    # (N) makes every missing layer (private repo absent, no machine dir)
+    # degrade silently.
     local -a privdirs=( "$priv"/shared "$priv"/$plat "$priv"/machines/$mach )
     (( ${#opt_all} )) && privdirs=( "$priv"/shared "$priv"/{macos,linux,wsl} "$priv"/machines/*(N/) )
     local -a files=( "$zdir"/.zshrc(N) "$pub"/*.zsh(N) "$pub"/modules/functions/[0-9][0-9]-*.zsh(N) )
@@ -309,8 +288,7 @@ zh() {
     local has_bat=0
     zdotfiles_has_command bat && has_bat=1
 
-    # Ctrl-T type cycle is gated on transform-query (fzf 0.36): on older
-    # fzf the bind is omitted and the header advertises the ^anchor syntax.
+    # Ctrl-T type cycle is gated on transform-query (fzf 0.36).
     autoload -Uz is-at-least
     local -a cycle_bind=()
     local header="enter: insert (kb: print)  │  ^alias ^function ^export ^keybinding to filter"

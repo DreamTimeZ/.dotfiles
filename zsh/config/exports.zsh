@@ -16,7 +16,6 @@ setopt HIST_IGNORE_SPACE
 setopt HIST_REDUCE_BLANKS
 setopt HIST_VERIFY
 
-# ----- Locale -----
 # AppleLocale carries a region override that LANG cannot express.
 export LC_TIME=en_GB.UTF-8
 
@@ -34,15 +33,12 @@ setopt INTERACTIVE_COMMENTS
 
 unsetopt BEEP
 
-# ----- Homebrew Configuration -----
 # Disable analytics - Homebrew collects anonymous usage data by default
-# See: https://docs.brew.sh/Analytics
 export HOMEBREW_NO_ANALYTICS=1
 
 # ----- Context7 CLI -----
 export CTX7_TELEMETRY_DISABLED=1
 
-# ----- ripgrep -----
 # rg reads a config only through this variable, and prints an error on every call if the file is missing.
 if [[ -r ${XDG_CONFIG_HOME:-$HOME/.config}/ripgrep/ripgreprc ]]; then
   export RIPGREP_CONFIG_PATH=${XDG_CONFIG_HOME:-$HOME/.config}/ripgrep/ripgreprc

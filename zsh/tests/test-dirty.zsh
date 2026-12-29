@@ -59,7 +59,6 @@ source "$1/helpers.zsh"; source "$2"; shift 2
 "$@"' >| $RUNNER
 run() { (cd $HITS && zsh -f $RUNNER $CONFIG $MODULE "$@" 2>&1) }
 
-# --- text from outside ---
 r=$WORK/names/r; mkrepo $r; publish $r names
 touch "$r/\$(touch FILE).txt" "$r/100%Fdone.txt" "$r/Übung.txt"
 git -C $r commit -q --allow-empty -m 'use 50% for $(touch COMMIT)'
@@ -98,7 +97,6 @@ no_hits 'no hook, fsmonitor or gpg program of a repo runs'
 has 'color.ui=always keeps the labels' 'untracked: new' "$out"
 has 'log.showSignature keeps the commits' '[1 unpushed]' "$out"
 
-# The decision behind the comment in dirty: filters of a repo stay on
 r=$WORK/filter/r; mkrepo $r; git -C $r config filter.strip.clean 'sed s/output//'
 git -C $r config filter.strip.required true; print '*.nb filter=strip' >| $r/.gitattributes
 print 'cell output' >| $r/a.nb; git -C $r add .; git -C $r commit -qm nb; touch -t 203001010000 $r/a.nb
@@ -132,7 +130,6 @@ rm -rf $HITS; mkdir $HITS
 has 'partial clone: commit is listed' '(topic) topic' "$(git -C $r switch -q main; run dirty $r)"
 no_hits 'partial clone: a scan without -f contacts no remote'
 
-# --- paths ---
 p=$WORK/paths; long=$(printf 'd%.0s' {1..120})
 for r in "$p/it's" "$p/a b" "$p/$long/$long/deep" "$p/zz"; do mkrepo $r; touch $r/wip; done
 out=$(run dirty $p)
@@ -141,7 +138,6 @@ first=$out
 for i in {1..5}; do [[ "$(run dirty $p)" == "$first" ]] || { first=; break }; done
 [[ -n $first ]] && ok 'order is stable' || no 'order is stable' 'output changed between runs'
 
-# --- repos that cannot be read ---
 mkrepo $WORK/broken/outer; mkrepo $WORK/broken/outer/inner
 print garbage >| $WORK/broken/outer/inner/.git/HEAD
 out=$(run dirty $WORK/broken/outer/inner)
@@ -149,7 +145,7 @@ has 'broken repo is named' "broken/outer/inner [git status failed]" "$out"
 lacks 'broken repo is not clean' 'All repos clean' "$out"
 
 r=$WORK/badref/r; mkrepo $r; publish $r badref; touch $r/wip
-printf '%040d\n' 1 >| $r/.git/refs/heads/broken  # no such commit
+printf '%040d\n' 1 >| $r/.git/refs/heads/broken
 out=$(run dirty $WORK/badref)
 has 'repo with a broken branch is named' 'badref/r [git log failed]' "$out"
 has 'repo with a broken branch: file' 'untracked: wip' "$out"
@@ -170,13 +166,11 @@ r=$WORK/conflict/r; mkrepo $r; git -C $r switch -qc x; commit_file $r both one x
 git -C $r switch -q main; commit_file $r both two y; git -C $r merge x >/dev/null 2>&1
 has 'both-added conflict is not shown as added' '  AA both' "$(run dirty $WORK/conflict)"
 
-# --- truncation ---
 r=$WORK/many/r; mkrepo $r; touch $r/f{1..20}
 lacks '20 files: no remainder' 'more' "$(run dirty $WORK/many)"
 touch $r/f21
 has '21 files: remainder shown' '... and 1 more' "$(run dirty $WORK/many)"
 
-# --- branches ---
 r=$WORK/branches/r; mkrepo $r; publish $r branches
 eq 'published repo is clean' 'All repos clean' "$(run dirty $WORK/branches | head -1)"
 git -C $r switch -qc side; git -C $r commit -q --allow-empty -m 'side work'
@@ -233,7 +227,6 @@ eq 'no temp folder is an error, not a clean result' '1 0' "$rc $(grep -c 'scanne
 mkrepo $WORK/local/r
 eq 'repo without remote has nothing to push' 'No unpushed commits' "$(run dirty -p $WORK/local | head -1)"
 
-# --- clones that do not fetch every branch: pushed or not looks the same ---
 note='may be pushed: this clone does not fetch the branch'
 r=$WORK/hub/r; mkrepo $r; publish $r hub
 git clone -q --single-branch $WORK/remotes/hub.git $WORK/single/r; r=$WORK/single/r
@@ -253,7 +246,6 @@ for kind in bare mirror; do
   has "$kind clone: all commits are marked" "2 of 2 $note" "$(run dirty $WORK/$kind-clone)"
 done
 
-# --- linked worktrees ---
 r=$WORK/trees/main; mkrepo $r; publish $r trees
 git -C $r worktree add -q $WORK/trees/.cache/wt -b wt
 touch $WORK/trees/.cache/wt/wip; git -C $WORK/trees/.cache/wt commit -q --allow-empty -m 'wt work'
@@ -303,7 +295,6 @@ eq 'the index of a repo and its submodule stay as they are' "$before" "$(cksum $
 touch $r/sub/wip
 has 'scan from inside a submodule' 'untracked: wip' "$(run dirty $r/sub)"
 
-# --- fetch ---
 r=$WORK/behind/r; mkrepo $r; publish $r behind
 git clone -q $WORK/remotes/behind.git $WORK/other
 git -C $WORK/other commit -q --allow-empty -m theirs; git -C $WORK/other push -q
@@ -323,7 +314,6 @@ for flag in -u -fp -f; do
   lacks "$flag: failed fetch is not reported as pushed" 'No unpushed' "$out"
 done
 
-# --- options and scope ---
 has 'removed flag is rejected' 'Unknown option: -va' "$(run dirty -va)"
 eq 'nothing found' 'No git repositories found' "$(run dirty $HITS)"
 mkrepo $HOME/a/b/c/deep; touch $HOME/a/b/c/deep/wip
@@ -348,7 +338,8 @@ for args in "$WORK/names" "$p" "-d 5 $HOME" "$HOME" "$WORK/trees" "$WORK/.cache"
   eq "find matches fd: ${args//$WORK/}" "$(run dirty ${=args})" "$(PATH=$NOFD run dirty ${=args})"
 done
 
-# Without BARE_GLOB_QUAL, which Claude Code turns off, *(N) is no qualifier: every repo looked clean
+# Without BARE_GLOB_QUAL, which Claude Code turns off, *(N) is no qualifier: the scan fails,
+# or with NULL_GLOB on every repo looks clean
 eq 'dirty: same result with the options Claude Code sets' "$(run dirty $WORK/names)" \
   "$(cd $HITS && zsh -f -o NO_BARE_GLOB_QUAL -o NO_NOMATCH $RUNNER $CONFIG $MODULE dirty $WORK/names 2>&1)"
 
@@ -365,7 +356,6 @@ else
   skip 'macOS: fd scans with one thread' 'not macOS or no fd'
 fi
 
-# --- fgf ---
 r=$WORK/open/r; mkrepo $r; touch "$r/a b.txt" "$r/Übung.txt" "$r/it's.txt"; git -C $r add .
 mkdir $WORK/stub
 print -r -- '#!/bin/sh
@@ -376,7 +366,6 @@ chmod +x $WORK/stub/*
 eq 'fgf opens names with spaces, quotes and umlauts' "[./a b.txt][./it's.txt][./Übung.txt]" \
   "$(cd $r && PATH=$WORK/stub:$PATH EDITOR=ed zsh -fc "source $CONFIG/helpers.zsh; source $MODULE; fgf" 2>&1)"
 
-# --- yt2note's fileClass, read from the notes of a folder ---
 mkdir $WORK/notes
 for name in a b; do print -r -- $'---\nfileClass: Lecture\n---' >| $WORK/notes/$name.md; done
 print -r -- $'---\nfileClass: $(touch NOTE)\n---' >| $WORK/notes/c.md
@@ -384,7 +373,6 @@ awk '/^    _yt2note_detect_fileclass\(\) \{/ { on = 1 } on { print } on && /^   
 eq 'yt2note: most frequent fileClass wins' 'Lecture' "$(MODULE=$WORK/fileclass.zsh run _yt2note_detect_fileclass $WORK/notes)"
 no_hits 'yt2note: no code from a note runs'
 
-# --- yt2note's transcript, read from a caption file (WebVTT escapes & < >) ---
 print -r -- $'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Speaker 1>Q&amp;A: a &lt; b &gt; c, &amp;lt; stays</v>' >| $WORK/captions.vtt
 awk '/^    _yt2note_fetch_transcript\(\) \{/ { on = 1 } on { print } on && /^    \}/ { exit }' $KNOWLEDGE >| $WORK/transcript.zsh
 print -r -- "_yt2note_download_vtt() { print -r -- $WORK/captions.vtt }" >> $WORK/transcript.zsh
@@ -393,7 +381,6 @@ eq 'yt2note: caption text is unescaped' 'Q&A: a < b > c, &lt; stays' \
 eq 'yt2note: timestamped caption text is unescaped' '[00:00:01] Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
 
-# --- serve's request log: the server is a stub that prints one log line ---
 print -r -- '#!/bin/sh
 printf "%s\n" "\"GET /\$(a=touch,REQUEST;IFS=,;\$=a) HTTP/1.1\" 200 -" "404 \$(a=touch,ERROR;IFS=,;\$=a)"' >| $WORK/stub/python3
 chmod +x $WORK/stub/python3
@@ -401,7 +388,6 @@ out=$(PATH=$WORK/stub:$PATH MODULE=$SERVE run serve $WORK -m python)
 no_hits 'serve: no code from a request runs'
 has 'serve: request line is literal' 'GET /$(a=touch,REQUEST;IFS=,;$=a) HTTP/1.1' "$out"
 
-# --- terminal title: needs a terminal, opened by zpty ---
 evil=$WORK/title/'$(touch TITLE)'
 mkdir -p $evil
 print -r -- "setopt prompt_subst; source $TITLE; cd ${(q)evil}; _tt_precmd; print -r -- DONE" >| $WORK/title.zsh

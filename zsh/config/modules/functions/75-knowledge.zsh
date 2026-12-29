@@ -1,7 +1,3 @@
-# ===============================
-# KNOWLEDGE MANAGEMENT FUNCTIONS
-# ===============================
-
 if zdotfiles_has_command yt-dlp; then
     zmodload zsh/datetime 2>/dev/null
 
@@ -10,10 +6,6 @@ if zdotfiles_has_command yt-dlp; then
         else print -rn -- "$1"; fi
     }
 
-    # Populate a caller-named array with --cookies-from-browser args if configured.
-    # Why: YouTube serves a bot challenge to unauthenticated requests; yt-dlp
-    # needs real browser cookies to authenticate.
-    # Usage: _yt2note_cookies_args ARRAY_NAME
     _yt2note_cookies_args() {
         local arr_name="$1"
         if [[ -n "${YT2NOTE_COOKIES_BROWSER:-}" ]]; then
@@ -32,9 +24,6 @@ if zdotfiles_has_command yt-dlp; then
         print -r -- "$name"
     }
 
-    # True if a vault-relative path tries to escape via '..' components.
-    # Single source of truth for the traversal check used at both the AI source
-    # and the write sink (-d / $YT2NOTE_DIR also reach that sink).
     _yt2note_has_traversal() {
         local p="$1"
         [[ "$p" == ".." || "$p" == "../"* || "$p" == *"/.." || "$p" == *"/../"* ]]
@@ -44,14 +33,12 @@ if zdotfiles_has_command yt-dlp; then
         emulate -L zsh
         local vault="${1%/}"
 
-        # Read attachment folder from Obsidian config (fall back to empty)
         local attach_dir=""
         local app_json="${vault}/.obsidian/app.json"
         if [[ -r "$app_json" ]] && zdotfiles_has_command jq; then
             attach_dir=$(jq -r '.attachmentFolderPath // empty' "$app_json" 2>/dev/null)
         fi
 
-        # Read exclusion patterns from vault-level .yt2note-exclude
         local -a exclude_patterns=()
         local exclude_file="${vault}/.yt2note-exclude"
         if [[ -r "$exclude_file" ]]; then
@@ -69,10 +56,8 @@ if zdotfiles_has_command yt-dlp; then
         find "$vault" -mindepth 1 -maxdepth 4 \( -name '.*' -prune \) -o -type d -print 2>/dev/null |
             sort | while IFS= read -r d; do
                 local rel="${d#${vault}/}"
-                # Skip attachment directory and vault infrastructure
                 [[ -n "$attach_dir" && ( "$rel" == "$attach_dir" || "$rel" == "$attach_dir/"* ) ]] && continue
 
-                # Skip directories matching .yt2note-exclude patterns
                 local _excluded=0 _excl=""
                 for _excl in "${exclude_patterns[@]}"; do
                     if [[ "$rel" == ${~_excl} || "$rel" == ${~_excl}/* ]]; then
@@ -84,7 +69,6 @@ if zdotfiles_has_command yt-dlp; then
 
                 print -r -- "${rel}/"
 
-                # List up to 3 sample .md filenames
                 local -a md_files=("$d"/*.md(N:t))
                 local -i total=${#md_files}
                 local -i show=$(( total < 3 ? total : 3 ))
@@ -125,16 +109,15 @@ Choose a better directory based on the latest feedback.}"
 
         local result
         result=$(print -r -- "$user_prompt" | claude -p --no-session-persistence --system-prompt "$system_prompt" 2>/dev/null)
-        result="${result//$'\r'}"              # strip CR (WSL line endings)
-        result="${result//\`}"                 # strip backticks (LLM formatting)
-        result="${result#"${result%%[^$'\n']*}"}" # skip blank lines from stripped fences
-        result="${result%%$'\n'*}"            # first line only
-        result="${result#"${result%%[^ ]*}"}" # trim all leading spaces
-        result="${result%"${result##*[^ ]}"}" # trim all trailing spaces
+        result="${result//$'\r'}"              # WSL line endings
+        result="${result//\`}"
+        result="${result#"${result%%[^$'\n']*}"}" # blank lines from stripped fences
+        result="${result%%$'\n'*}"
+        result="${result#"${result%%[^ ]*}"}"
+        result="${result%"${result##*[^ ]}"}"
         result="${result#/}"
         result="${result%/}"
-        # Reject path traversal early (better UX in the refinement loop); the
-        # write sink re-checks since -d / $YT2NOTE_DIR bypass this path.
+        # Reject path traversal early for a better UX in the refinement loop.
         if _yt2note_has_traversal "$result"; then
             zdotfiles_warn "yt2note: AI returned a path containing '..' (rejected): $result"
             return 1
@@ -149,9 +132,8 @@ Choose a better directory based on the latest feedback.}"
 
     _yt2note_suggest_title() {
         local original_title="$1" channel="$2" preview="$3" history="${4:-}"
-        # Hard length cap: the prompt asks the model for <=60 (soft target),
-        # 80 is the enforcement tolerance and the cutoff above which a line is
-        # treated as commentary rather than a title.
+        # The prompt asks the model for <=60 (soft target), 80 is the
+        # enforcement tolerance.
         local -r _title_max=80
 
         local style_rules=""
@@ -176,14 +158,13 @@ Suggest a better title based on the latest feedback.}"
 
         local result
         result=$(print -r -- "$user_prompt" | claude -p --no-session-persistence --system-prompt "$system_prompt" 2>/dev/null)
-        result="${result//$'\r'}"               # strip CR
-        result="${result//\`}"                  # strip backticks
+        result="${result//$'\r'}"
+        result="${result//\`}"
         # Models occasionally ignore "one line" and wrap the title in reasoning
         # (e.g. German title, then "Wait, the user wants English.", then the
         # English title). Taking the first line then captures the wrong text.
         # Pick the last line that still looks like a title (a model emits its
-        # final answer last); fall back to the first non-empty line so a clean
-        # single-line response is unchanged.
+        # final answer last).
         local -a _result_lines
         _result_lines=("${(@f)result}")
         local _rl _rl_trim _title_line="" _title_fallback=""
@@ -192,33 +173,27 @@ Suggest a better title based on the latest feedback.}"
             _rl_trim="${_rl_trim%"${_rl_trim##*[^ ]}"}"
             [[ -z "$_rl_trim" ]] && continue
             case "$_rl_trim" in
-                *[.,:?!]|*\;) continue ;;               # ends in sentence punctuation
-                \(*\)) continue ;;                       # whole-line parenthetical aside, not a title
+                *[.,:?!]|*\;) continue ;;
+                \(*\)) continue ;;
             esac
-            # Title-shaped line. Prefer the last one within the length cap; keep
-            # the last over-length one only as a salvage the truncation step can
-            # rescue. A model emits its final answer last, so last beats first.
             _title_fallback="$_rl_trim"
             (( ${#_rl_trim} > _title_max )) && continue
             _title_line="$_rl_trim"
         done
-        # No title-shaped line (model refused or returned only commentary) leaves
-        # result empty; the function then reports failure and the caller keeps
-        # the original YouTube title rather than a stray sentence.
         result="${_title_line:-$_title_fallback}"
-        result="${result#"${result%%[^ ]*}"}"   # trim leading spaces
-        result="${result%"${result##*[^ ]}"}"   # trim trailing spaces
-        result="${result#\"}"                   # strip leading double quote
-        result="${result%\"}"                   # strip trailing double quote
-        result="${result#\'}"                   # strip leading single quote
-        result="${result%\'}"                   # strip trailing single quote
-        result="${result#"${result%%[^ ]*}"}"   # trim leading spaces (post-quote, in case quotes wrapped padded text)
-        result="${result%"${result##*[^ ]}"}"   # trim trailing spaces (post-quote)
+        result="${result#"${result%%[^ ]*}"}"
+        result="${result%"${result##*[^ ]}"}"
+        result="${result#\"}"
+        result="${result%\"}"
+        result="${result#\'}"
+        result="${result%\'}"
+        result="${result#"${result%%[^ ]*}"}"
+        result="${result%"${result##*[^ ]}"}"
 
         if (( ${#result} > _title_max )); then
             zdotfiles_warn "yt2note: AI title exceeded ${_title_max} chars, truncating"
             result="${result:0:$_title_max}"
-            result="${result% *}"               # back off to last word boundary if any
+            result="${result% *}"
         fi
 
         if [[ -n "$result" ]]; then
@@ -231,7 +206,6 @@ Suggest a better title based on the latest feedback.}"
     _yt2note_render() {
         local template="$1" title="$2" date="$3" source="$4" channel="$5" duration="$6" tags="$7" content="$8" links="$9" fileclass="${10}"
 
-        # Strip leading blank lines from content to avoid double spacing after title
         content="${content#"${content%%[^$'\n']*}"}"
 
         template="${template//\{\{title\}\}/$title}"
@@ -247,11 +221,9 @@ Suggest a better title based on the latest feedback.}"
         print -r -- "$template"
     }
 
-    # Detect dominant fileClass from sibling notes in a directory.
-    # Why: each vault folder has a convention (Reference, Lecture, etc.); yt2note
+    # Each vault folder has a convention (Reference, Lecture, etc.). yt2note
     # must match it so notes show up in folder-scoped Bases.
-    # Excludes *MOC.md (MOCs are always Global and would skew the mode).
-    # Prints detected fileClass on stdout, or empty if no signal.
+    # MOCs are almost always Global and would skew the mode.
     _yt2note_detect_fileclass() {
         emulate -L zsh
         local dir="${1%/}"
@@ -289,7 +261,6 @@ Suggest a better title based on the latest feedback.}"
             (( ${fc_count[$key]} > max_count )) && max_count=$fc_count[$key]
         done
 
-        # Tiebreak: prefer non-Global, then alphabetical (deterministic)
         local best_fc=""
         for key in ${(ok)fc_count}; do
             (( ${fc_count[$key]} == max_count )) || continue
@@ -300,9 +271,8 @@ Suggest a better title based on the latest feedback.}"
         print -r -- "$best_fc"
     }
 
-    # Resolve the original auto-caption language key for a video.
     # yt-dlp uses "-orig" suffix for some videos (en-orig) but not others
-    # (de-DE, pt-BR). This queries metadata to find the actual key.
+    # (de-DE, pt-BR).
     _yt2note_resolve_sub_lang() {
         local url="$1" lang="${2:-}"
         zdotfiles_has_command jq || {
@@ -323,9 +293,6 @@ Suggest a better title based on the latest feedback.}"
         fi
     }
 
-    # Download auto-generated VTT subtitle, print path to best file.
-    # Caller must create tmpdir and handle cleanup.
-    # Usage: _yt2note_download_vtt URL TMPDIR [LANG]
     _yt2note_download_vtt() {
         emulate -L zsh
         local url="$1" tmpdir="$2" lang="${3:-}"
@@ -340,7 +307,6 @@ Suggest a better title based on the latest feedback.}"
 
         local -a vtt_files=("${tmpdir}"/*.vtt(N))
 
-        # Fallback: .*-orig didn't match (regional codes like de-DE, pt-BR)
         if (( ! ${#vtt_files} )); then
             local orig_key
             orig_key=$(_yt2note_resolve_sub_lang "$url" "$lang")
@@ -360,7 +326,7 @@ Suggest a better title based on the latest feedback.}"
     # Separates "no captions exist" from "caption download failed": the VTT
     # helper swallows yt-dlp errors and returns only an empty result. LANG must
     # filter the way the download filters, or a language miss reads as a fetch
-    # failure. Empty LANG matches every track: jq startswith("") is true.
+    # failure.
     _yt2note_has_captions() {
         local url="$1" lang="${2:-}"
         zdotfiles_has_command jq || return 1
@@ -449,7 +415,6 @@ Suggest a better title based on the latest feedback.}"
     }
 
     # Extract YouTube transcript to stdout or clipboard
-    # Usage: ytt [-l lang] [-r] [-c] [-T] [-b browser] URL
     ytt() {
         local lang="" raw=0 copy=0 cookies_browser="" timestamps=0
         while [[ $# -gt 0 ]]; do
@@ -524,7 +489,6 @@ EOF
     if zdotfiles_has_command claude; then
 
     # YouTube transcript → Claude summary to stdout
-    # Usage: ytc [-T] [-b browser] "URL" [prompt_file]  (default: $YT2NOTE_PROMPT)
     ytc() {
         local cookies_browser="" timestamps=0
         while [[ $# -gt 0 ]]; do
@@ -680,8 +644,6 @@ EOF
             return 1
         fi
 
-        # Fail fast on -d/$YT2NOTE_DIR traversal before any network/AI work; the
-        # write sink re-checks as the authoritative chokepoint.
         if [[ -n "$dir" ]] && _yt2note_has_traversal "$dir"; then
             zdotfiles_error "yt2note: -d/\$YT2NOTE_DIR contains '..' (refusing to write outside vault): $dir"
             return 1
@@ -700,9 +662,6 @@ EOF
         setopt local_options no_monitor
         local _t0=$EPOCHREALTIME _YT2NOTE_TIMER_PID="" _YT2NOTE_TIMER_START=""
         TRAPEXIT() { local _ret=$?; _yt2note_timer_stop; stty echo 2>/dev/null; return $_ret }
-        # CLI -b/--browser overrides env var for this invocation. Dynamic scoping
-        # propagates the local through subshells (command substitution) so the
-        # transcript and sub-lang helpers pick it up without parameter threading.
         [[ -n "$cookies_browser" ]] && local YT2NOTE_COOKIES_BROWSER="$cookies_browser"
         _yt2note_timer_start "yt2note: fetching metadata..."
         local -a cookies_args
@@ -762,7 +721,6 @@ ${transcript}"
             fi
         fi
 
-        # Extract inline #tags from AI output's last line for frontmatter
         local -a _ai_tags=()
         if (( _ai_ok )); then
             local _c="$content"
@@ -785,7 +743,6 @@ ${transcript}"
             zdotfiles_warn "yt2note: AI did not emit valid tags for \"${title}\", note will have only #youtube tag"
         fi
 
-        # AI title suggestion (skipped when -t override, --raw-title, --raw, or AI body failed)
         if (( _ai_ok && ! title_overridden && ! raw_title )); then
             _yt2note_timer_start "yt2note: suggesting title..."
             local suggested_title
@@ -800,16 +757,16 @@ ${transcript}"
                     title_reply=""
                     while read -t 0 -k 1 2>/dev/null; do :; done
                     vared -p "  [Enter=accept / e=edit / n=cancel / feedback to refine] " title_reply
-                    title_reply="${title_reply#"${title_reply%%[^ ]*}"}"  # trim leading spaces
-                    title_reply="${title_reply%"${title_reply##*[^ ]}"}"  # trim trailing spaces
+                    title_reply="${title_reply#"${title_reply%%[^ ]*}"}"
+                    title_reply="${title_reply%"${title_reply##*[^ ]}"}"
                     case "$title_reply" in
                         ""|[yY]) break ;;
                         [nN]) zdotfiles_info "yt2note: cancelled"; return 0 ;;
                         e|E)
                             manual_title=""
                             vared -p "  Title: " manual_title
-                            manual_title="${manual_title#"${manual_title%%[^ ]*}"}"  # trim leading spaces
-                            manual_title="${manual_title%"${manual_title##*[^ ]}"}"  # trim trailing spaces
+                            manual_title="${manual_title#"${manual_title%%[^ ]*}"}"
+                            manual_title="${manual_title%"${manual_title##*[^ ]}"}"
                             if [[ -n "$manual_title" ]]; then
                                 title="$manual_title"
                                 break
@@ -835,7 +792,6 @@ Previously suggested: ${title}. User feedback: ${title_reply}"
         if [[ -n "$dir" ]]; then
             target_dir="$dir"
         elif (( ! dry_run )); then
-            # Scan vault tree once, reuse for all refinements
             local vault_tree
             vault_tree=$(_yt2note_vault_tree "$OBSIDIAN_VAULT")
             if [[ -n "$vault_tree" ]]; then
@@ -845,7 +801,6 @@ Previously suggested: ${title}. User feedback: ${title_reply}"
             fi
             _yt2note_timer_stop
 
-            # Confirm AI-selected directory (loop for follow-up refinements)
             local refinement_history="" confirm_dir reply new_dir
             while true; do
                 confirm_dir="${target_dir:-(vault root)}"
@@ -854,8 +809,8 @@ Previously suggested: ${title}. User feedback: ${title_reply}"
                 while read -t 0 -k 1 2>/dev/null; do :; done
                 vared -p "  [Enter=accept / n=cancel / feedback to refine] " reply
                 case "$reply" in
-                    "") break ;;  # accept
-                    [yY]) break ;;  # accept
+                    "") break ;;
+                    [yY]) break ;;
                     [nN]) zdotfiles_info "yt2note: cancelled"; return 0 ;;
                     *)
                         if [[ -z "$vault_tree" ]]; then
@@ -899,7 +854,6 @@ Previously suggested: ${target_dir}. User feedback: ${reply}"
             (( _tag_count++ ))
         done
 
-        # Auto-detect parent MOC in target directory
         local links_yaml="links:"
         if [[ -d "$vault_path" ]]; then
             local -a _moc_files=("${vault_path}"/*MOC.md(N:t:r))
@@ -911,7 +865,6 @@ Previously suggested: ${target_dir}. User feedback: ${reply}"
             fi
         fi
 
-        # Auto-detect fileClass from sibling notes; fall back to Global
         local fileclass
         fileclass=$(_yt2note_detect_fileclass "$vault_path")
         [[ -z "$fileclass" ]] && fileclass="Global"
@@ -935,7 +888,7 @@ status:
 {{content}}'
         fi
 
-        # Canonicalize title once so H1, filename, and template all align (sanitize strips filename-unsafe chars and caps length)
+        # Canonicalize title once so H1, filename, and template all align
         title=$(_yt2note_sanitize "$title")
 
         local safe_channel="${channel//\"/\\\"}"
@@ -948,7 +901,6 @@ status:
             return 0
         fi
 
-        # title was canonicalized via _yt2note_sanitize before render, so filename matches H1
         local filepath="${vault_path}/${title}.md"
 
         if [[ -f "$filepath" ]]; then
