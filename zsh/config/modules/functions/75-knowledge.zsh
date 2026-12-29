@@ -369,8 +369,11 @@ Suggest a better title based on the latest feedback.}"
         emulate -L zsh
         local url="$1" lang="${3:-}"
         local -i timestamps="${2:-0}"
-        local tmpdir=$(mktemp -d /tmp/yt2note-vtt.XXXXXX)
-        trap "rm -rf $tmpdir" EXIT
+        local tmpdir
+        tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/yt2note-vtt.XXXXXX") || return 1
+        trap "rm -rf -- ${(q)tmpdir}" EXIT
+        # Ctrl-C skips the EXIT trap. Not `trap ... INT` with a return: a loop around the call would go on.
+        TRAPINT() { rm -rf -- "$tmpdir"; return $(( 128 + $1 )) }
 
         local vtt
         vtt=$(_yt2note_download_vtt "$url" "$tmpdir" "$lang") || {
@@ -486,8 +489,11 @@ EOF
 
         local output
         if (( raw )); then
-            local tmpdir=$(mktemp -d /tmp/ytt-vtt.XXXXXX)
-            trap "rm -rf $tmpdir" EXIT
+            local tmpdir
+            tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/ytt-vtt.XXXXXX") || return 1
+            trap "rm -rf -- ${(q)tmpdir}" EXIT
+            setopt local_options local_traps
+            TRAPINT() { rm -rf -- "$tmpdir"; return $(( 128 + $1 )) }
             local vtt
             vtt=$(_yt2note_download_vtt "$url" "$tmpdir" "$lang") || { print -u2 "ytt: no subtitles found"; return 1; }
             output=$(<"$vtt")
@@ -557,7 +563,9 @@ EOF
         fi
 
         local meta_err
-        meta_err=$(mktemp /tmp/ytc-err.XXXXXX)
+        meta_err=$(mktemp "${TMPDIR:-/tmp}/ytc-err.XXXXXX") || return 1
+        setopt local_options local_traps
+        TRAPINT() { rm -f -- "$meta_err"; return $(( 128 + $1 )) }
         {
             yt-dlp "${cookies_args[@]}" --print "Title: %(title)s" --print "Channel: %(channel)s" \
                    --print "Duration: %(duration_string)s" \
@@ -686,14 +694,17 @@ EOF
 
         setopt local_options no_monitor
         local _t0=$EPOCHREALTIME _YT2NOTE_TIMER_PID="" _YT2NOTE_TIMER_START=""
-        TRAPEXIT() { local _ret=$?; _yt2note_timer_stop; stty echo 2>/dev/null; return $_ret }
+        # Not TRAPEXIT: returning a failure from it also ends the caller's loop
+        trap 'stty echo 2>/dev/null' EXIT
         [[ -n "$cookies_browser" ]] && local YT2NOTE_COOKIES_BROWSER="$cookies_browser"
+        local meta_raw meta_err
+        meta_err=$(mktemp "${TMPDIR:-/tmp}/yt2note-err.XXXXXX") || return 1
+        TRAPINT() { _yt2note_timer_stop; rm -f -- "$meta_err"; return $(( 128 + $1 )) }
         _yt2note_timer_start "yt2note: fetching metadata..."
         local -a cookies_args
         _yt2note_cookies_args cookies_args
-        local meta_raw meta_err
-        meta_err=$(mktemp /tmp/yt2note-err.XXXXXX)
         meta_raw=$(yt-dlp "${cookies_args[@]}" --print "%(title)s" --print "%(channel)s" --print "%(duration_string)s" --no-download "$url" 2>"$meta_err")
+        trap - INT
         if [[ -z "$meta_raw" ]]; then
             _yt2note_timer_stop
             zdotfiles_error "yt2note: failed to fetch video metadata"

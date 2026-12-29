@@ -395,6 +395,7 @@ eq 'yt2note: lines that auto captions repeat are dropped' $'[00:00:01] hello you
 mkdir $WORK/yt $WORK/vault $WORK/vault/{d,e}
 touch $WORK/vault/d/{a,b}.md $WORK/vault/e/c.md
 print -r -- '#!/bin/sh
+[ -z "${YT_PID-}" ] || kill -INT "$YT_PID"
 case " $* " in
   *" -j "*) printf "%s\n" "$YT_JSON"; exit ;;
   *"%(title)s"*)
@@ -465,7 +466,15 @@ if (( $+commands[jq] )); then
   has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
   lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
   eq 'ytc: an error of claude is a failure' $'Not logged in\n1' "$(AI_TEXT='Not logged in' AI_EXIT=1 yt "ytc $url; print \$?")"
+  mkdir $WORK/int
+  for call in 'yt2note -rn -d d' 'ytt -r'; do
+    eq "$call: an interrupt also ends a loop around it" '' "$(YT_BEFORE='export YT_PID=$$' yt "TMPDIR=$WORK/int; for i in 1 2; do $call $url 2>/dev/null; print next; done")"
+  done
+  YT_SUBS= YT_JSON='{}' yt "zmodload zsh/system; _yt2note_asr_vtt() { touch \$2/id.opus; kill -INT \$sysparams[ppid] }; TMPDIR=$WORK/int; ytt $url" >/dev/null
+  eq 'yt2note, ytt: an interrupt leaves no temp files' '' "$(ls $WORK/int)"
   eq 'ytt: entities in captions' 'a [ __ ] b & c' "$(YT_TEXT='a [&nbsp;__&nbsp;] b&lrm; &amp; c' yt "ytt $url")"
+  eq 'yt2note: no progress line is left when there is no temp folder' '' \
+    "$(yt "_yt2note_timer_start() { print timer }; TMPDIR=$WORK/none; yt2note -rn -d d $url 2>/dev/null")"
 
   eq 'ytt: captions made by the uploader only' text "$(YT_SUBS=manual:en YT_JSON='{"subtitles":{"en":[]}}' yt "ytt $url")"
   out=$(YT_SUBS=manual:de YT_JSON='{"subtitles":{"de":[]}}' yt "ytt -l en $url")
@@ -477,6 +486,8 @@ if (( $+commands[jq] )); then
     "$(YT_SUBS=manual:zh-Hans YT_JSON='{"language":"zh-Hans","subtitles":{"zh-TW":[],"zh-Hans":[]}}' yt "ytt $url")"
   has 'ytt: not in another language when the video has one' 'no transcript available' \
     "$(YT_SUBS=manual:de YT_JSON='{"language":"fr","subtitles":{"de":[]}}' yt "ytt $url")"
+  eq 'yt2note: a failure does not end the loop of its caller' $'1\n1' \
+    "$(YT_SUBS= YT_JSON='{}' yt "for i in 1 2; do yt2note -r -d d $url 2>/dev/null; print \$?; done")"
 else
   skip 'yt2note on a stub video' 'no jq'
 fi

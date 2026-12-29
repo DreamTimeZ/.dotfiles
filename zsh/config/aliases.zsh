@@ -310,7 +310,7 @@ if zdotfiles_has_command claude; then
         (( ${+commands[git]} )) || { print -u2 "cfab: git is required for --fetch"; return 1; }
 
         local tmp_dir
-        tmp_dir="$(mktemp -d)" || return 1
+        tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/cfab.XXXXXX")" || return 1
 
         print "Fetching fabric patterns..."
         local git_output ret=0
