@@ -37,6 +37,7 @@ _dirty_scan() {
 # lines sorted. Each worker writes to a file of its own: in a shared pipe long output of
 # several workers gets mixed up, which loses repos and puts names where numbers belong.
 _dirty_parallel() {
+    emulate -L zsh
     local out
     local -i rc
     out=$(mktemp -d "${TMPDIR:-/tmp}/dirty.XXXXXX") || return 1

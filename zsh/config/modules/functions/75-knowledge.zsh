@@ -41,6 +41,7 @@ if zdotfiles_has_command yt-dlp; then
     }
 
     _yt2note_vault_tree() {
+        emulate -L zsh
         local vault="${1%/}"
 
         # Read attachment folder from Obsidian config (fall back to empty)
@@ -252,6 +253,7 @@ Suggest a better title based on the latest feedback.}"
     # Excludes *MOC.md (MOCs are always Global and would skew the mode).
     # Prints detected fileClass on stdout, or empty if no signal.
     _yt2note_detect_fileclass() {
+        emulate -L zsh
         local dir="${1%/}"
         [[ -d "$dir" ]] || return 0
 
@@ -325,6 +327,7 @@ Suggest a better title based on the latest feedback.}"
     # Caller must create tmpdir and handle cleanup.
     # Usage: _yt2note_download_vtt URL TMPDIR [LANG]
     _yt2note_download_vtt() {
+        emulate -L zsh
         local url="$1" tmpdir="$2" lang="${3:-}"
         local sub_langs
         [[ -n "$lang" ]] && sub_langs="${lang}-orig,${lang}" || sub_langs='.*-orig'
@@ -581,6 +584,7 @@ EOF
     }
 
     yt2note() {
+        emulate -L zsh
         local -i raw=0 dry_run=0 open_after=0 title_overridden=0 raw_title=0 timestamps=0
         local dir="${YT2NOTE_DIR:-}" title="" url="" cookies_browser=""
 

@@ -348,6 +348,10 @@ for args in "$WORK/names" "$p" "-d 5 $HOME" "$HOME" "$WORK/trees" "$WORK/.cache"
   eq "find matches fd: ${args//$WORK/}" "$(run dirty ${=args})" "$(PATH=$NOFD run dirty ${=args})"
 done
 
+# Without BARE_GLOB_QUAL, which Claude Code turns off, *(N) is no qualifier: every repo looked clean
+eq 'dirty: same result with the options Claude Code sets' "$(run dirty $WORK/names)" \
+  "$(cd $HITS && zsh -f -o NO_BARE_GLOB_QUAL -o NO_NOMATCH $RUNNER $CONFIG $MODULE dirty $WORK/names 2>&1)"
+
 # The lost answer itself is a race in macOS that a throwaway repo does not trigger
 if [[ $OSTYPE == darwin* ]] && (( $+commands[fd] )); then
   mkdir $WORK/fdlog

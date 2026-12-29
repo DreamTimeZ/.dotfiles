@@ -218,6 +218,7 @@ _zh_cycle() {
 
 # Interactive picker for everything the dotfiles define (see -h).
 zh() {
+    emulate -L zsh
     local -a opt_help opt_all opt_list opt_body
     zparseopts -D -E -F -- h=opt_help -help=opt_help a=opt_all -all=opt_all \
         -list=opt_list b:=opt_body 2>/dev/null || {

@@ -75,7 +75,8 @@ ip-local() {
 
 # Ping-sweep the local /24 and list responders' IP + MAC from ARP/neighbour table
 lan-scan() {
-    setopt LOCAL_OPTIONS LOCAL_TRAPS NO_MONITOR NO_NOTIFY
+    emulate -L zsh
+    setopt NO_MONITOR NO_NOTIFY
     local prefix iface tmpdir arp_dump ip_addr mac f ping_wait oui_db oui vendor p
     local gateway first_octet gw_tag vm_tag rand_tag self_tag dup_tag tags if_name ip_found s
     local -a live_ips octets self_ips
