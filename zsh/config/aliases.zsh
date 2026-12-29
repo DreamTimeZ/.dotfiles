@@ -1,6 +1,11 @@
 # ===============================
 # ALIASES - Clean & Focused
 # ===============================
+# .zshrc ("Agent Shells") removes every alias without a tty, so an agent's `zsh -ic 'alias NAME'`
+# never finds one. Check with:
+#   zsh -ic 'for f in modules aliases local; do source $ZDOTFILES_CONFIG_DIR/$f.zsh; done; alias NAME'
+# `ls`, `l`, `ll` and `la` show the fallback there: the eza block below skips without a tty on stdin, as
+# it does in a real terminal while the instant prompt is active.
 
 # Security: Proper sudo history exclusion using leading space
 alias sudo=' sudo'  # Leading space triggers HIST_IGNORE_SPACE
@@ -88,26 +93,24 @@ fi
 # WSL: Git for Windows (faster on /mnt/c paths due to native NTFS access)
 # Note: Avoids glob on /mnt/c which is extremely slow (~100ms+)
 if zdotfiles_is_wsl; then
-    local _gw="/mnt/c/Program Files/Git/bin/git.exe"
-    if [[ -x "$_gw" ]]; then
-        alias gitw=${(q)_gw}
-    else
-        # Lazy fallback: only glob when gitw is first called
-        gitw() {
-            local gw
-            for gw in /mnt/c/Users/*/AppData/Local/Programs/Git/bin/git.exe(N) \
-                      /mnt/c/Users/*/scoop/apps/git/current/bin/git.exe(N); do
-                if [[ -x "$gw" ]]; then
-                    alias gitw=${(q)gw}
-                    unfunction gitw
-                    "$gw" "$@"
-                    return
-                fi
-            done
+    # A function, because .zshrc removes aliases for agents.
+    function gitw {  # Git for Windows
+        emulate -L zsh
+        if [[ -z "${_GITW_EXE-}" ]]; then
+            typeset -g _GITW_EXE="/mnt/c/Program Files/Git/bin/git.exe"
+            if [[ ! -x "$_GITW_EXE" ]]; then
+                local -a found=(/mnt/c/Users/*/AppData/Local/Programs/Git/bin/git.exe(N*)
+                                /mnt/c/Users/*/scoop/apps/git/current/bin/git.exe(N*))
+                _GITW_EXE=${found[1]-}
+            fi
+        fi
+        if [[ -z "$_GITW_EXE" ]]; then
             zdotfiles_error "Git for Windows not found"
             return 1
-        }
-    fi
+        fi
+        "$_GITW_EXE" "$@"
+    }
+    (( $+functions[compdef] )) && compdef gitw=git
 fi
 
 # ===============================
@@ -177,8 +180,7 @@ if zdotfiles_has_command zoxide; then
 fi
 
 # eza 0.23.0 reads file names from stdin when given no path operand and a non-tty stdin, and no
-# flag disables it (still so in 0.23.5, 2026-08-19). Guard on stdin, not `-o interactive`: Claude
-# Code captures this profile with `zsh -i`.
+# flag disables it (still so in 0.23.5, 2026-08-19).
 if zdotfiles_has_command eza && [[ -t 0 ]]; then
     alias ls='eza --color=auto --group-directories-first'
     alias l='eza -l --color=auto --group-directories-first'
@@ -191,7 +193,7 @@ if zdotfiles_has_command eza && [[ -t 0 ]]; then
     # - .[^.]*(N) matches hidden files excluding . and ..
     # - (N) = null glob: no error if no matches
     # - Function prevents eza from listing all files when no hidden files exist
-    lh() { local f=(.[^.]*(N)); (( ${#f} )) && eza -ld --color=auto --icons=auto "${f[@]}"; }
+    lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && eza -ld --color=auto --icons=auto "${f[@]}"; }
 else
     # Fallback: standard ls with color support
     alias l='ls -lh'
@@ -199,24 +201,17 @@ else
         alias ls='ls -G'
         alias ll='ls -lhG'
         alias la='ls -lAhG'
-        lh() { local f=(.[^.]*(N)); (( ${#f} )) && command ls -lhG "${f[@]}"; }
+        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -lhG "${f[@]}"; }
     else
         alias ls='ls --color=auto'
         alias ll='ls -lh --color=auto'
         alias la='ls -lAh --color=auto'
-        lh() { local f=(.[^.]*(N)); (( ${#f} )) && command ls -lh --color=auto "${f[@]}"; }
+        lh() { emulate -L zsh; local f=(.[^.]*(N)); (( ${#f} )) && command ls -lh --color=auto "${f[@]}"; }
     fi
 fi
 
 # Core utilities - keeping standard behavior for predictable output
 # Use 'mkdir -pv', 'df -h', 'du -h' manually when needed
-
-# Claude Code (CLAUDECODE=1 at run time, unknown when it captures this profile) gets the GNU
-# coreutils: Apple mktemp ignores $TMPDIR and fails in the sandbox on /var/folders, BSD cat and
-# head reject -A and -q.
-if (( $+commands[gcat] && $+commands[ghead] && $+commands[gmktemp] )); then
-    alias cat='${CLAUDECODE:+g}cat' head='${CLAUDECODE:+g}head' mktemp='${CLAUDECODE:+g}mktemp'
-fi
 
 # Safe file operations - explicit interactive variants
 alias cpi='cp -iv'      # Interactive copy - asks before overwrite
@@ -472,9 +467,9 @@ fi
 # ===============================
 # ARCHIVE TOOLS
 # ===============================
-# sevenzip installs as 7zz; alias for compatibility with scripts expecting 7z
+# sevenzip installs as 7zz. A function, because .zshrc removes aliases for agents.
 if zdotfiles_has_command 7zz && ! zdotfiles_has_command 7z; then
-    alias 7z='7zz'
+    function 7z { 7zz "$@"; }
 fi
 
 # ===============================
@@ -496,6 +491,7 @@ alias psg='ps aux | grep -v grep | grep'
 # - ./*(N) matches regular files/dirs, ./.[!.]*(N) matches hidden (excluding . and ..)
 # - (N) = null glob qualifier: no error if pattern matches nothing
 ducks() {
+    emulate -L zsh
     du -cks ./*(N) ./.[!.]*(N) 2>/dev/null | sort -rn | head -n "${1:-15}"
 }
 

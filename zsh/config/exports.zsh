@@ -49,6 +49,7 @@ if [[ -r ${XDG_CONFIG_HOME:-$HOME/.config}/ripgrep/ripgreprc ]]; then
 fi
 
 # NULL_GLOB is safer than NO_NOMATCH
+# Agents get other options than the ones in this file, see "Agent Shells" in .zshrc.
 setopt NULL_GLOB
 setopt NO_CASE_GLOB
 setopt GLOBSTAR_SHORT

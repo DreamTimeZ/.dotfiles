@@ -13,6 +13,8 @@ Modular zsh config with Powerlevel10k, Sheldon plugins, Atuin history, and fzf. 
 5. `aliases.zsh`
 6. `local.zsh`: every `modules/local/*.zsh`, last, so it overrides anything above
 
+Without an interactive terminal, which is how AI agents such as Claude Code and Codex load this config, `.zshrc` then removes all aliases and resets all shell options to zsh's defaults. Only unmatched filename patterns and comments behave as in bash. A script that sources `.zshrc` keeps the options it set itself.
+
 ## Functions
 
 Run `zh` to browse and search every alias, function, export, and keybinding.
@@ -50,6 +52,8 @@ Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the
 Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`). It works in a temp dir and never touches `~/.cache`.
 
 Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
+
+Run `tests/test-agent-shell.zsh` for what AI agents get from this config: no aliases, no personal options, GNU `cat`, `head` and `mktemp` for Claude Code, and functions that work whatever options the agent sets (only functions that this machine's platform loads at startup). Its real-terminal cases skip where no pseudo-terminal can be opened, such as in Claude Code's sandbox, so run it outside.
 
 ## Logging and Profiling
 
