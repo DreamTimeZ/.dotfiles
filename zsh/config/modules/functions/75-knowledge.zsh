@@ -214,22 +214,42 @@ Suggest a better title based on the latest feedback.}"
         return 1
     }
 
+    # Obsidian runs code it finds in a note: Templater's <% %> in every new one, Dataview's `$=` code and
+    # dataviewjs blocks when it is opened (<code> tags count, with entities decoded). A dataview or base query
+    # can load a remote image with vault text in its address. Captions, titles and the summary made from them
+    # are foreign text. `&` in a fence line: Obsidian decodes entities in the block's language, so
+    # dataview&#106;s runs too (measured 2026-12-29). `$=` runs only at the start of a code element, so it stays
+    # after a word: a[href$=".pdf"], or "Energy: $=mc^2$" on a line without a backtick or an indent before it.
+    _yt2note_defuse() {
+        # What can stand before code at the start of a line: quote and list markers, `- [x]`, `[^note]:`, `[!note]-`
+        local markers='(\[[!^][^]]*\]|[^A-Za-z`~]|[A-Za-z][^A-Za-z`~])*' indent=$'([[:blank:]]{4}|\t)[[:blank:]]*'
+        print -r -- "${1//$'\r'/}" | LC_ALL=C sed -E -e 's/<%/< %/g' -e 's/<([cC][oO][dD][eE])/< \1/g' \
+            -e '/`|(^'$markers'|'$indent')\$=/s/(^|[^A-Za-z0-9_[:blank:]])([[:blank:]]*)\$=/\1\2$ =/g' \
+            -e '/^'$markers'(`{3,}[^`]*$|~{3})/{s/&/\&amp;/g;s/dataview/data-view/g;s/([`~]{3}[^A-Za-z0-9]*)(base|tasks)([^A-Za-z0-9]|$)/\1x-\2\3/;}'
+    }
+
     _yt2note_render() {
+        emulate -LR zsh   # -R: plain -L leaves bash_rematch set, which empties $match and the loop never ends
         local template="$1" title="$2" date="$3" source="$4" channel="$5" duration="$6" tags="$7" content="$8" links="$9" fileclass="${10}"
+
+        # The caller did the title, its file name needs the same text
+        local field
+        for field in source channel duration content; do
+            : ${(P)field::="$(_yt2note_defuse "${(P)field}")"}
+        done
 
         content="${content#"${content%%[^$'\n']*}"}"
 
-        template="${template//\{\{title\}\}/$title}"
-        template="${template//\{\{date\}\}/$date}"
-        template="${template//\{\{source\}\}/$source}"
-        template="${template//\{\{channel\}\}/$channel}"
-        template="${template//\{\{duration\}\}/$duration}"
-        template="${template//\{\{tags\}\}/$tags}"
-        template="${template//\{\{links\}\}/$links}"
-        template="${template//\{\{fileclass\}\}/$fileclass}"
-        template="${template//\{\{content\}\}/$content}"
+        # In one pass: a title that holds {{content}} would pull the captions in and join both to new code
+        local note="" MATCH MBEGIN MEND
+        local -a match mbegin mend
+        while [[ "$template" =~ '\{\{(title|date|source|channel|duration|tags|links|fileclass|content)\}\}' ]]; do
+            field=$match[1]
+            note+="${template[1,MBEGIN-1]}${(P)field}"
+            template="${template[MEND+1,-1]}"
+        done
 
-        print -r -- "$template"
+        print -r -- "$note$template"
     }
 
     # Each vault folder has a convention (Reference, Lecture, etc.). yt2note
@@ -902,12 +922,13 @@ status:
         fi
 
         # Canonicalize title once so H1, filename, and template all align
-        title=$(_yt2note_sanitize "$title")
+        title=$(_yt2note_defuse "$(_yt2note_sanitize "$title")")
 
-        local safe_channel="${channel//\"/\\\"}"
+        # Backslashes too: YAML turns \x24= into $= again
+        local safe_channel="${${channel//\\/\\\\}//\"/\\\"}" safe_url="${${url//\\/\\\\}//\"/\\\"}"
 
         local note
-        note=$(_yt2note_render "$template" "$title" "$date" "$url" "$safe_channel" "$duration" "$tags" "$content" "$links_yaml" "$fileclass")
+        note=$(_yt2note_render "$template" "$title" "$date" "$safe_url" "$safe_channel" "$duration" "$tags" "$content" "$links_yaml" "$fileclass")
 
         if (( dry_run )); then
             print -r -- "$note"

@@ -412,6 +412,44 @@ yt() {
 }
 url=https://www.youtube.com/watch
 if (( $+commands[jq] )); then
+  out=$(YT_CHANNEL='<% channel %>' YT_TITLE='$= title' YT_TEXT='&lt;%* text %&gt; `$= inline` &lt;CODE&gt;&#36;=' yt "yt2note -rn -d d '$url?<%url%>'")
+  has 'yt2note: the note has the text' '* text %>' "$out"
+  for code in '<%' '$=' '<CODE'; do lacks "yt2note: no $code from outside in a note" $code "$out"; done
+  lacks 'yt2note: no dataviewjs block from captions in a note' dataviewjs "$(YT_TEXT='```dataviewjs' yt "yt2note -rn -d d $url")"
+
+  summary=$'## Points\n\n- one  *two*\n    - R&D\n\n| a | b |\n|---|---|\n\n```js\nx && y\n```'
+  out=$(AI_TEXT=$summary yt "yt2note -n --raw-title -d d $url")
+  eq 'yt2note: a summary keeps its lines and spaces' $summary "${out#*$'# Title\n\n'}"
+  for fence in '```' '~~~'; do
+    lacks "yt2note: no dataviewjs spelled with an entity after $fence" 'dataview&#106;s' \
+      "$(AI_TEXT="$fence dataview&#106;s"$'\ncode\n'$fence yt "yt2note -n --raw-title -d d $url")"
+  done
+
+  tick=$'\x60'
+  out=$(YT_TITLE="Talk $tick\${{content}}" YT_CHANNEL='<{{content}}' YT_TEXT="= x() $tick %* y() %&gt;" yt "yt2note -rn -d d '$url?<{{content}}'")
+  has 'yt2note: a placeholder in a title stays text' $'\n# Talk '$tick$'${{content}}\n' "$out"
+  for code in '<%' '<=' '$='; do lacks "yt2note: no $code joined from two fields" $code "$out"; done
+  has 'yt2note: fills the template whatever regex option the shell has' $'\n# Title\n' \
+    "$(YT_BEFORE='setopt bash_rematch' yt "yt2note -rn -d d $url")"
+  YT_TITLE='$= dataviewjs' yt "yt2note -r -d e $url" >/dev/null
+  eq 'yt2note: heading and file name are the same' '# $ = dataviewjs' "$(command grep '^# ' "$WORK/vault/e/\$ = dataviewjs.md")"
+  rm $WORK/vault/e/*dataview*
+  for block in dataview base tasks; do
+    lacks "yt2note: no $block query from outside in a note" "$tick$tick$tick$block" \
+      "$(AI_TEXT="$tick$tick$tick$block"$'\nx\n'$tick$tick$tick yt "yt2note -n --raw-title -d d $url")"
+  done
+  out=$(YT_CHANNEL='AC\x24= "D' yt "yt2note -rn -d d '$url?\x24='")
+  has 'yt2note: a backslash in a channel name stays one' 'channel: "AC\\x24= \"D"' "$out"
+  has 'yt2note: and in the address' 'source: "'$url'?\\x24="' "$out"
+  for text in 'a[href$=".pdf"] is $=x$' 'Energy: $=mc^2$ or ($=x$)' "Use $tick$tick${tick}a && b$tick$tick$tick based on it" $'```base64\nx\n```'; do
+    has "yt2note: harmless text stays: ${text%%$'\n'*}" "$text" "$(YT_BEFORE= AI_TEXT=$text yt "yt2note -n --raw-title -d d $url")"
+  done
+  for marker in '' '> ' '- [x]' '[^note]:' '> [!note]-'; do
+    lacks "yt2note: no indented \$= after [$marker]" '$=' "$(AI_TEXT="$marker     \$=x()" yt "yt2note -n --raw-title -d d $url")"
+    lacks "yt2note: no query block after [$marker]" dataview \
+      "$(AI_TEXT="$marker $tick$tick${tick}dataviewjs"$'\nLIST\n'$tick$tick$tick yt "yt2note -n --raw-title -d d $url")"
+  done
+  lacks 'yt2note: no indented $= after any other text' '$=' "$(AI_TEXT='Term:     $=x()' yt "yt2note -n --raw-title -d d $url")"
   out=$(AI_TEXT='Not logged in' AI_EXIT=1 yt "yt2note -n --raw-title -d d $url")
   has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
   lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
