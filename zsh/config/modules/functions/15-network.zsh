@@ -103,7 +103,7 @@ USAGE
                 return 0
                 ;;
             -l|--list-interfaces)
-                local if_name if_ip
+                local if_ip
                 if zdotfiles_is_macos; then
                     for if_name in $(ifconfig -l); do
                         [[ "$if_name" == "lo0" ]] && continue
@@ -151,16 +151,17 @@ USAGE
             if zdotfiles_is_macos; then
                 prefix=$(ipconfig getifaddr "$iface" 2>/dev/null)
             elif zdotfiles_has_command ip; then
-                prefix=$(ip -4 -o addr show dev "$iface" 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
+                prefix=$(ip -4 -o addr show dev "$iface" 2>/dev/null | awk '{print $4; exit}' | cut -d/ -f1)
             fi
         fi
     fi
 
-    if [[ "$prefix" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    # Quoted: zsh drops the backslash of an unquoted \. and the dot then matches any character
+    if [[ "$prefix" =~ '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
         prefix="${prefix%.*}"
     fi
 
-    if ! [[ "$prefix" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    if ! [[ "$prefix" =~ '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' ]]; then
         zdotfiles_error "Could not determine /24 prefix (try -i <iface> or pass one explicitly; see -h)"
         return 1
     fi
@@ -174,12 +175,18 @@ USAGE
         ping_wait=1
     fi
 
-    tmpdir=$(mktemp -d 2>/dev/null) || { zdotfiles_error "mktemp failed"; return 1; }
-    trap "rm -rf '$tmpdir'" EXIT INT TERM
+    tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/lan-scan.XXXXXX" 2>/dev/null) || { zdotfiles_error "mktemp failed"; return 1; }
+    local -ri sigterm_status=143
+    trap "rm -rf -- ${(q)tmpdir}" EXIT
+    # Without a status, Ctrl-C ends only the pings and the scan reports no responders. Not `trap ... INT` with
+    # a return: a loop around the scan would go on.
+    TRAPINT() { rm -rf -- "$tmpdir"; return $(( 128 + $1 )) }
+    trap "rm -rf -- ${(q)tmpdir}; return $sigterm_status" TERM
 
     # xargs -P bounds concurrency and avoids zsh job-control noise from 254 &s
-    printf '%s\n' {1..254} | xargs -n1 -P 64 -I{} \
-        sh -c "ping -c1 -W${ping_wait} ${prefix}.{} >/dev/null 2>&1 && : > ${tmpdir}/{}"
+    # From $tmpdir: its path would be code in the sh -c string
+    printf '%s\n' {1..254} | (cd -q -- "$tmpdir" && xargs -n1 -P 64 -I{} \
+        sh -c "ping -c1 -W${ping_wait} ${prefix}.{} >/dev/null 2>&1 && : > ./{}")
 
     for f in "$tmpdir"/*(N); do
         live_ips+=("${prefix}.${f:t}")
@@ -280,7 +287,8 @@ USAGE
     fi
 
     local row_ip row_mac row_vendor row_tags
-    printf '%s\n' "${raw_rows[@]}" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | while IFS=$'\t' read -r row_ip row_mac row_vendor row_tags; do
+    # Two tabs: with one, read joins the tabs around an empty vendor and the tags move into its column
+    printf '%s\n' "${raw_rows[@]}" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | while IFS=$'\t\t' read -r row_ip row_mac row_vendor row_tags; do
         printf "${cyan}%-15s${reset} ${gray}%-17s${reset} %-35s %s\n" "$row_ip" "$row_mac" "$row_vendor" "$row_tags"
     done
 

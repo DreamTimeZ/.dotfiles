@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # dirty and fgf on throwaway repos, plus the other places that handle text from
 # outside (serve's request log, the terminal title, yt2note's fileClass) under
-# prompt_subst.
+# prompt_subst, and lan-scan on a stub network.
 set -uo pipefail
 
 DIR=${0:A:h}
@@ -380,6 +380,29 @@ eq 'yt2note: caption text is unescaped' 'Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 0)"
 eq 'yt2note: timestamped caption text is unescaped' '[00:00:01] Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
+
+mkdir $WORK/net
+print -r -- '#!/bin/sh
+for ip; do :; done
+case $ip in *.7) [ -z "${SCAN_PID-}" ] || kill -INT "$SCAN_PID"; exit 0 ;; esac
+exit 1' >| $WORK/net/ping
+print -r -- '#!/bin/sh
+[ "$1" != neigh ] || echo "192.0.2.7 dev en0 lladdr fe:ff:ff:00:00:01 REACHABLE"
+case " $* " in *" addr show dev "*) printf "2: en0 inet %s/24\n" 192.0.2.5 198.51.100.9 ;; esac' >| $WORK/net/ip
+chmod +x $WORK/net/*
+lan() { PATH=$WORK/net:$PATH MODULE=$CONFIG/modules/functions/15-network.zsh run lan-scan "$@" }
+has 'lan-scan: a three-part prefix is scanned as given' '192.0.2.7 ' "$(lan 192.0.2)"
+has 'lan-scan: a full address loses its last part' '192.0.2.7 ' "$(lan 192.0.2.44)"
+has 'lan-scan: a prefix needs dots' 'Could not determine' "$(lan 1x2x3)"
+has 'lan-scan: a tag stays out of the vendor column' "fe:ff:ff:00:00:01 ${(l:36:)${:-}}[rand]" "$(lan 192.0.2)"
+mkdir "$WORK/net/sp ace;touch SPACE"
+has 'lan-scan: a temp folder with a space' '192.0.2.7 ' "$(TMPDIR="$WORK/net/sp ace;touch SPACE" lan 192.0.2)"
+no_hits 'lan-scan: no code from the temp folder runs'
+has 'lan-scan: the first of two addresses on Linux' '192.0.2.7 ' \
+  "$(PATH=$WORK/net:$PATH zsh -fc "OSTYPE=linux-gnu; source $CONFIG/helpers.zsh; source $CONFIG/modules/functions/15-network.zsh; lan-scan -i en0" 2>&1)"
+eq 'lan-scan: an interrupt ends the scan and a loop around it without a result' '' \
+  "$(PATH=$WORK/net:$PATH zsh -fc "source $CONFIG/helpers.zsh; source $CONFIG/modules/functions/15-network.zsh
+    export SCAN_PID=\$\$; for i in 1 2; do lan-scan 192.0.2; print next; done" 2>/dev/null)"
 
 print -r -- '#!/bin/sh
 printf "%s\n" "\"GET /\$(a=touch,REQUEST;IFS=,;\$=a) HTTP/1.1\" 200 -" "404 \$(a=touch,ERROR;IFS=,;\$=a)"' >| $WORK/stub/python3
