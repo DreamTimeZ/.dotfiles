@@ -87,7 +87,7 @@ _zh_rows() {
                 # comment carries the closer ON THE CODE LINE (pure comment
                 # lines are skipped by the counter) so the depth gate stays
                 # balanced when zh parses its own file.
-                if ($0 ~ /^[[:space:]]*(function[[:space:]]+[A-Za-z][A-Za-z0-9_-]*(\(\))?|[A-Za-z][A-Za-z0-9_-]*\(\))[[:space:]]*\{/) {  # }
+                if ($0 ~ /^[[:space:]]*(function[[:space:]]+[A-Za-z0-9][A-Za-z0-9_.-]*(\(\))?|[A-Za-z0-9][A-Za-z0-9_.-]*\(\))[[:space:]]*\{/) {  # }
                     name = $0
                     sub(/^[[:space:]]*/, "", name)
                     sub(/^function[[:space:]]+/, "", name)
@@ -287,7 +287,7 @@ zh() {
     # layer (private repo absent, no machine dir) degrade silently.
     local -a privdirs=( "$priv"/shared "$priv"/$plat "$priv"/machines/$mach )
     (( ${#opt_all} )) && privdirs=( "$priv"/shared "$priv"/{macos,linux,wsl} "$priv"/machines/*(N/) )
-    local -a files=( "$pub"/*.zsh(N) "$pub"/modules/functions/[0-9][0-9]-*.zsh(N) )
+    local -a files=( "$zdir"/.zshrc(N) "$pub"/*.zsh(N) "$pub"/modules/functions/[0-9][0-9]-*.zsh(N) )
     local d
     for d in "${privdirs[@]}"; do
         files+=( "$d"/zsh/config/modules/local/*.zsh(N) "$d"/zsh/config/local/*.zsh(N) )
