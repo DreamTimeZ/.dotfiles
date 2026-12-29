@@ -43,6 +43,13 @@ repos:
         language: system
         types: [zsh]                   # zsh -n parses one file; wrapper loops
 
+      - id: agent-shell-test
+        name: zsh agent shell test
+        entry: zsh/tests/test-agent-shell.zsh
+        language: system
+        pass_filenames: false
+        files: ^zsh/(\.zshrc$|config/|tests/test-agent-shell\.zsh$)
+
       - id: no-expansion-in-print-p
         name: no shell expansion in print -P
         # Under prompt_subst (Powerlevel10k sets it) print -P runs $(...) found in
