@@ -16,10 +16,15 @@ if zdotfiles_has_command yt-dlp; then
     _yt2note_sanitize() {
         local name="$1"
         name="${name//[\/\\\\:*?\"<>|]/}"
+        # A link reads what follows # as a heading of the note
+        name="${${${name//C\#/C Sharp}//F\#/F Sharp}//\#/}"
         name="${name//  / }"
         while [[ "$name" == *--* ]]; do name="${name//--/-}"; done
+        name="${name#"${name%%[^. ]*}"}"   # a leading dot hides the note in Obsidian
         [[ ${#name} -gt 200 ]] && name="${name:0:200}"
-        print -r -- "$name"
+        local -ri max_bytes=240   # Linux allows 255, less .md and what _yt2note_defuse adds
+        until () { setopt local_options no_multibyte; (( ${#1} <= max_bytes )) } "$name"; do name="${name%?}"; done
+        print -r -- "${name:-Untitled}"
     }
 
     # Titles and captions are foreign text: without tools, instructions hidden in them can only change the answer

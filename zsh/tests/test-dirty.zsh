@@ -466,6 +466,9 @@ if (( $+commands[jq] )); then
   has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
   lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
   eq 'ytc: an error of claude is a failure' $'Not logged in\n1' "$(AI_TEXT='Not logged in' AI_EXIT=1 yt "ytc $url; print \$?")"
+  has 'yt2note: a name that links can reach' $'\n# C Sharp in 10 minutes [2026] shorts\n' "$(YT_TITLE='C# in 10 minutes [2026] #shorts' yt "yt2note -rn -d d $url")"
+  out=$(YT_TITLE=${(l:100::語:)${:-}} yt "yt2note -rn -d d $url" | command grep '^# ')
+  eq 'yt2note: a file name Linux accepts' '80 240' "${#out#\# } $(print -rn -- ${out#\# } | wc -c | tr -d ' ')"
   mkdir $WORK/int
   for call in 'yt2note -rn -d d' 'ytt -r'; do
     eq "$call: an interrupt also ends a loop around it" '' "$(YT_BEFORE='export YT_PID=$$' yt "TMPDIR=$WORK/int; for i in 1 2; do $call $url 2>/dev/null; print next; done")"
@@ -475,6 +478,10 @@ if (( $+commands[jq] )); then
   eq 'ytt: entities in captions' 'a [ __ ] b & c' "$(YT_TEXT='a [&nbsp;__&nbsp;] b&lrm; &amp; c' yt "ytt $url")"
   eq 'yt2note: no progress line is left when there is no temp folder' '' \
     "$(yt "_yt2note_timer_start() { print timer }; TMPDIR=$WORK/none; yt2note -rn -d d $url 2>/dev/null")"
+
+  YT_TITLE='???' yt "yt2note -r -d e $url" >/dev/null
+  YT_TITLE='.NET 9' yt "yt2note -r -d e $url" >/dev/null
+  eq 'yt2note: no hidden notes' $'NET 9.md\nUntitled.md\nc.md' "$(LC_ALL=C ls -A $WORK/vault/e)"
 
   eq 'ytt: captions made by the uploader only' text "$(YT_SUBS=manual:en YT_JSON='{"subtitles":{"en":[]}}' yt "ytt $url")"
   out=$(YT_SUBS=manual:de YT_JSON='{"subtitles":{"de":[]}}' yt "ytt -l en $url")
