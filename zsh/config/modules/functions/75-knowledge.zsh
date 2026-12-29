@@ -24,6 +24,17 @@ if zdotfiles_has_command yt-dlp; then
         print -r -- "$name"
     }
 
+    # Titles and captions are foreign text: without tools, instructions hidden in them can only change the answer
+    _yt2note_claude() {
+        local answer
+        # claude prints its errors on stdout, where they would pass for an answer
+        answer=$(claude -p --no-session-persistence --tools "" --strict-mcp-config --system-prompt "$1") || {
+            print -ru2 -- "$answer"
+            return 1
+        }
+        print -r -- "$answer"
+    }
+
     _yt2note_has_traversal() {
         local p="$1"
         [[ "$p" == ".." || "$p" == "../"* || "$p" == *"/.." || "$p" == *"/../"* ]]
@@ -108,7 +119,7 @@ Choose a better directory based on the latest feedback.}"
         [[ -z "$dir_tree" ]] && return 1
 
         local result
-        result=$(print -r -- "$user_prompt" | claude -p --no-session-persistence --system-prompt "$system_prompt" 2>/dev/null)
+        result=$(print -r -- "$user_prompt" | _yt2note_claude "$system_prompt" 2>/dev/null)
         result="${result//$'\r'}"              # WSL line endings
         result="${result//\`}"
         result="${result#"${result%%[^$'\n']*}"}" # blank lines from stripped fences
@@ -157,7 +168,7 @@ Refinement history:${history}
 Suggest a better title based on the latest feedback.}"
 
         local result
-        result=$(print -r -- "$user_prompt" | claude -p --no-session-persistence --system-prompt "$system_prompt" 2>/dev/null)
+        result=$(print -r -- "$user_prompt" | _yt2note_claude "$system_prompt" 2>/dev/null)
         result="${result//$'\r'}"
         result="${result//\`}"
         # Models occasionally ignore "one line" and wrap the title in reasoning
@@ -542,9 +553,11 @@ EOF
                    --no-download "$url" 2>"$meta_err"
             print ""
             print -r -- "$transcript"
-        } | claude -p --no-session-persistence --system-prompt "$(<"$prompt_file")"
+        } | _yt2note_claude "$(<"$prompt_file")"
+        local -ri claude_status=$?
         [[ -s "$meta_err" ]] && grep -E '^ERROR:' "$meta_err" >&2
         rm -f "$meta_err"
+        return $claude_status
     }
 
     yt2note() {
@@ -711,7 +724,7 @@ ${transcript}"
             local -a _sys_words=(${=_sys_prompt})
             local -i _total_words=$(( ${#_words} + ${#_sys_words} ))
             _yt2note_timer_start "yt2note: generating summary (~$(_yt2note_fmt_words $_total_words) words)..."
-            content=$(print -r -- "$llm_input" | claude -p --no-session-persistence --system-prompt "$_sys_prompt" 2>/dev/null)
+            content=$(print -r -- "$llm_input" | _yt2note_claude "$_sys_prompt" 2>/dev/null)
             _yt2note_timer_stop
             if [[ -z "$content" ]]; then
                 zdotfiles_warn "yt2note: AI summary failed, falling back to raw transcript"

@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # dirty and fgf on throwaway repos, plus the other places that handle text from
-# outside (serve's request log, the terminal title, yt2note's fileClass) under
+# outside (serve's request log, the terminal title, yt2note, ytt, cfab) under
 # prompt_subst, and lan-scan on a stub network.
 set -uo pipefail
 
@@ -380,6 +380,50 @@ eq 'yt2note: caption text is unescaped' 'Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 0)"
 eq 'yt2note: timestamped caption text is unescaped' '[00:00:01] Q&A: a < b > c, &lt; stays' \
   "$(MODULE=$WORK/transcript.zsh run _yt2note_fetch_transcript url 1)"
+
+mkdir $WORK/yt $WORK/vault $WORK/vault/{d,e}
+touch $WORK/vault/d/{a,b}.md $WORK/vault/e/c.md
+print -r -- '#!/bin/sh
+case " $* " in
+  *" -j "*) printf "%s\n" "$YT_JSON"; exit ;;
+  *"%(title)s"*)
+    printf "%s\n" "$YT_TITLE" "$YT_CHANNEL" 1:00; exit ;;
+esac
+wanted= dir= langs=
+while [ $# -gt 0 ]; do
+  case $1 in --write-subs) wanted="$wanted manual" ;; --write-auto-subs) wanted="$wanted auto" ;;
+    -o) dir=${2%/*} ;; --sub-langs) langs=$2 ;; esac
+  shift
+done
+case "$wanted," in *" ${YT_SUBS%%:*}"*) ;; *) exit 0 ;; esac
+case ",$langs," in *",${YT_SUBS#*:},"*) printf "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n%s\n" "$YT_TEXT" >"$dir/id.vtt" ;; esac' >| $WORK/yt/yt-dlp
+print -r -- '#!/bin/sh
+input=$(cat)
+case " $* " in *" --tools  --strict-mcp-config "*) printf "%s\n" "$AI_TEXT" ;; *) echo "has tools" ;; esac
+exit ${AI_EXIT:-0}' >| $WORK/yt/claude
+print -r -- prompt >| $WORK/yt/prompt
+chmod +x $WORK/yt/*
+# $1: zsh code, run after 75-knowledge.zsh is loaded
+yt() {
+  (cd $HITS && PATH=$WORK/yt:$PATH OBSIDIAN_VAULT=$WORK/vault YT_TITLE=${YT_TITLE-Title} YT_CHANNEL=${YT_CHANNEL-Channel} \
+    YT_TEXT=${YT_TEXT-text} YT_SUBS=${YT_SUBS-auto:en} YT_JSON=${YT_JSON-'{"automatic_captions":{"en":[]}}'} \
+    YT2NOTE_PROMPT=$WORK/yt/prompt AI_TEXT=${AI_TEXT-} \
+    zsh -fc "source $CONFIG/helpers.zsh; ${YT_BEFORE-}; source $KNOWLEDGE; $1" 2>&1 </dev/null)
+}
+url=https://www.youtube.com/watch
+if (( $+commands[jq] )); then
+  out=$(AI_TEXT='Not logged in' AI_EXIT=1 yt "yt2note -n --raw-title -d d $url")
+  has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
+  lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
+  eq 'ytc: an error of claude is a failure' $'Not logged in\n1' "$(AI_TEXT='Not logged in' AI_EXIT=1 yt "ytc $url; print \$?")"
+else
+  skip 'yt2note on a stub video' 'no jq'
+fi
+
+mkdir -p $HOME/.config/fabric/patterns/p
+print -r -- prompt >| $HOME/.config/fabric/patterns/p/system.md
+eq 'cfab: claude has no tools for piped text' answer \
+  "$(print text | PATH=$WORK/yt:$PATH AI_TEXT=answer zsh -fc "source $CONFIG/helpers.zsh; source $CONFIG/aliases.zsh; cfab p" 2>&1)"
 
 mkdir $WORK/net
 print -r -- '#!/bin/sh

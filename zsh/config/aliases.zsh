@@ -387,7 +387,7 @@ if zdotfiles_has_command claude; then
         local system_prompt
         system_prompt=$(<"${pattern_dir}/system.md") || return 1
 
-        local cmd=(claude -p --no-session-persistence --system-prompt "$system_prompt")
+        local cmd=(claude -p --no-session-persistence --tools "" --strict-mcp-config --system-prompt "$system_prompt")
         [[ -n "$model" ]] && cmd+=(--model "$model")
 
         local input=""
