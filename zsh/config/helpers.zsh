@@ -4,19 +4,19 @@ ZDOTFILES_CMD_CACHE=()            # Clear on re-source to detect newly installed
 
 # Print informational message (blue) - only if log level is info or higher
 zdotfiles_info() {
-  [[ $ZDOTFILES_LOG_LEVEL -ge 3 ]] && echo -e "\033[1;34m==>\033[0m \033[1m$*\033[0m" >&2
+  [[ $ZDOTFILES_LOG_LEVEL -ge 3 ]] && printf '\033[1;34m==>\033[0m \033[1m%s\033[0m\n' "$*" >&2
   return 0
 }
 
 # Print warning message (yellow) - only if log level is warn or higher
 zdotfiles_warn() {
-  [[ $ZDOTFILES_LOG_LEVEL -ge 2 ]] && echo -e "\033[1;33m==>\033[0m \033[1m$*\033[0m" >&2
+  [[ $ZDOTFILES_LOG_LEVEL -ge 2 ]] && printf '\033[1;33m==>\033[0m \033[1m%s\033[0m\n' "$*" >&2
   return 0
 }
 
 # Print error message (red) - only if log level is error or higher
 zdotfiles_error() {
-  [[ $ZDOTFILES_LOG_LEVEL -ge 1 ]] && echo -e "\033[1;31m==>\033[0m \033[1m$*\033[0m" >&2
+  [[ $ZDOTFILES_LOG_LEVEL -ge 1 ]] && printf '\033[1;31m==>\033[0m \033[1m%s\033[0m\n' "$*" >&2
   return 0
 }
 

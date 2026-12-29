@@ -28,7 +28,7 @@ else
     # Fallback: terminal bell + formatted print
     notify() {
         [[ $# -eq 0 ]] && { echo "Usage: notify <message> [title]" >&2; return 1; }
-        echo -e "\a\033[1;33m==> ${2:-Terminal}:\033[0m $1"
+        printf '\a\033[1;33m==> %s:\033[0m %s\n' "${2:-Terminal}" "$1"
     }
 fi
 

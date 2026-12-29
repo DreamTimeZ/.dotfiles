@@ -473,6 +473,8 @@ if (( $+commands[jq] )); then
   has 'yt2note: a playlist is no video' 'not a YouTube video URL' "$(yt "yt2note -rn -d d 'https://www.youtube.com/playlist?list=y'")"
   has 'yt2note: a tag with an umlaut' $'  - youtube\n  - gesprächsführung\n  - ki\n' \
     "$(AI_TEXT=$'text\n\n#Gesprächsführung #ki' yt "yt2note -n --raw-title -d d $url")"
+  lacks 'yt2note: a title sends no control codes to the terminal' $'\e]52' \
+    "$(YT_TITLE='\e]52;c;eA==\a' AI_TEXT=text yt "ZDOTFILES_LOG_LEVEL=2; yt2note -n --raw-title -d d $url")"
   has 'yt2note: a name that links can reach' $'\n# C Sharp in 10 minutes [2026] shorts\n' "$(YT_TITLE='C# in 10 minutes [2026] #shorts' yt "yt2note -rn -d d $url")"
   out=$(YT_TITLE=${(l:100::語:)${:-}} yt "yt2note -rn -d d $url" | command grep '^# ')
   eq 'yt2note: a file name Linux accepts' '80 240' "${#out#\# } $(print -rn -- ${out#\# } | wc -c | tr -d ' ')"
