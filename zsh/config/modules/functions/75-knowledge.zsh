@@ -1,6 +1,4 @@
 if zdotfiles_has_command yt-dlp; then
-    zmodload zsh/datetime 2>/dev/null
-
     _yt2note_fmt_words() {
         if (( $1 >= 1000 )); then printf '%.1fk' $(( $1 / 1000.0 ))
         else print -rn -- "$1"; fi
@@ -416,12 +414,12 @@ Suggest a better title based on the latest feedback.}"
         _YT2NOTE_TIMER_PID=""
         [[ ${ZDOTFILES_LOG_LEVEL:-0} -lt 3 ]] && return 0
         local msg="$1"
+        zmodload zsh/datetime 2>/dev/null
         _YT2NOTE_TIMER_START=$EPOCHREALTIME
         stty -echo 2>/dev/null
         printf '\033[1;34m==>\033[0m \033[1m%s %.1fs\033[0m' "$msg" $(( EPOCHREALTIME - _YT2NOTE_TIMER_START )) >&2
         {
             trap 'printf "\r\033[2K\033[1;34m==>\033[0m \033[1m%s %.1fs\033[0m\n" "$msg" $(( EPOCHREALTIME - _YT2NOTE_TIMER_START )) >&2; exit 0' TERM INT
-            zmodload zsh/datetime 2>/dev/null
             local _use_zselect=0
             zmodload zsh/zselect 2>/dev/null && _use_zselect=1
             while true; do
@@ -440,8 +438,11 @@ Suggest a better title based on the latest feedback.}"
         _YT2NOTE_TIMER_PID=""
     }
 
+    # `function NAME`: a reload would expand an alias of the same name (`noglob ytt`) in `ytt() {`, and that
+    # syntax error drops the rest of this file.
+
     # Extract YouTube transcript to stdout or clipboard
-    ytt() {
+    function ytt {
         local lang="" raw=0 copy=0 cookies_browser="" timestamps=0
         while [[ $# -gt 0 ]]; do
             case "$1" in
@@ -518,7 +519,7 @@ EOF
     if zdotfiles_has_command claude; then
 
     # YouTube transcript → Claude summary to stdout
-    ytc() {
+    function ytc {
         local cookies_browser="" timestamps=0
         while [[ $# -gt 0 ]]; do
             case "$1" in
@@ -580,7 +581,7 @@ EOF
         return $claude_status
     }
 
-    yt2note() {
+    function yt2note {
         emulate -L zsh
         local -i raw=0 dry_run=0 open_after=0 title_overridden=0 raw_title=0 timestamps=0
         local dir="${YT2NOTE_DIR:-}" title="" url="" cookies_browser=""
@@ -693,6 +694,8 @@ EOF
         fi
 
         setopt local_options no_monitor
+        # Here, not when the file loads: a snapshot of the functions carries no modules
+        zmodload zsh/datetime 2>/dev/null
         local _t0=$EPOCHREALTIME _YT2NOTE_TIMER_PID="" _YT2NOTE_TIMER_START=""
         # Not TRAPEXIT: returning a failure from it also ends the caller's loop
         trap 'stty echo 2>/dev/null' EXIT

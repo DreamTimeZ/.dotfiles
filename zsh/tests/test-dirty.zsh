@@ -488,6 +488,7 @@ if (( $+commands[jq] )); then
     "$(YT_SUBS=manual:de YT_JSON='{"language":"fr","subtitles":{"de":[]}}' yt "ytt $url")"
   eq 'yt2note: a failure does not end the loop of its caller' $'1\n1' \
     "$(YT_SUBS= YT_JSON='{}' yt "for i in 1 2; do yt2note -r -d d $url 2>/dev/null; print \$?; done")"
+  eq 'yt2note loads again when an alias has its name' 0 "$(YT_BEFORE='alias yt2note="noglob yt2note" ytt="noglob ytt" ytc="noglob ytc"' yt 'print $?')"
 else
   skip 'yt2note on a stub video' 'no jq'
 fi
