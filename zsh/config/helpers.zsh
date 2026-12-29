@@ -20,6 +20,15 @@ zdotfiles_error() {
   return 0
 }
 
+# The loaders hide what a module prints. An error that ends the file early (syntax, read-only variable)
+# gives 126, so name the file.
+# $1: status of `source`, $2: file
+zdotfiles_report_aborted() {
+  local -ri aborted=126
+  (( $1 == aborted )) && zdotfiles_error "Error while loading, the rest may be missing: $2"
+  return 0
+}
+
 # Add directory to end of PATH without duplicates
 # Usage: zdotfiles_path_append /path/to/directory
 # Returns: 0 on success, 1 if directory doesn't exist
@@ -221,6 +230,7 @@ zdotfiles_lazy_load() {
     zdotfiles_info
     zdotfiles_warn
     zdotfiles_error
+    zdotfiles_report_aborted
     zdotfiles_path_append
     zdotfiles_path_prepend
     zdotfiles_has_command

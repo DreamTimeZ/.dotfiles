@@ -32,6 +32,7 @@ zdotfiles_load_dir() {
   # First load all numerically-prefixed files in order (00-99)
   for module in "$dir"/[0-9][0-9]-*.zsh(N-on); do
     source "$module" 2>/dev/null
+    zdotfiles_report_aborted $? "$module"
   done
 
   # Load any remaining modules without numerical prefix
@@ -39,6 +40,7 @@ zdotfiles_load_dir() {
     # Skip if file has a numerical prefix (already loaded)
     if [[ ! "${module:t}" =~ ^[0-9][0-9]- ]]; then
       source "$module" 2>/dev/null
+      zdotfiles_report_aborted $? "$module"
     fi
   done
 

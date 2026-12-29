@@ -49,7 +49,7 @@ Run `tests/test-update.zsh`. It tests `update` against stub tools and never call
 
 Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the terminal title and `yt2note` never run code from a request path, folder name or note. It works on throwaway repos in a temp dir. Its terminal title cases skip where no pseudo-terminal can be opened.
 
-Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`). It works in a temp dir and never touches `~/.cache`.
+Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`) and the message about a module that an error stopped. It works in a temp dir and never touches `~/.cache`.
 
 Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
 

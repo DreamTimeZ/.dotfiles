@@ -3,6 +3,7 @@ set -uo pipefail
 
 DIR=${0:A:h}
 HELPERS=${HELPERS:-$DIR/../config/helpers.zsh}
+LOADER=${LOADER:-$DIR/../config/modules.zsh}
 PASS=0
 FAIL=0
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/tcache.XXXXXX") || exit 1
@@ -66,6 +67,14 @@ rm -f $CACHE $CACHE.zwc
 GEN_OUT='export PATH=/nowhere'
 eq "literal PATH output is evaluated" /nowhere "$(source $CALLER; print -r -- $PATH)"
 eq "literal PATH output is not cached" 0 "$([[ -e $CACHE ]] && print 1 || print 0)"
+
+mkdir -p $WORK/modules/functions
+print -r -- 'broken() {' >| $WORK/modules/functions/10-broken.zsh
+print -r -- 'false' >| $WORK/modules/functions/20-fine.zsh
+print -r -- 'typeset -r fixed=1; fixed=2' >| $WORK/modules/functions/30-readonly.zsh
+cp $LOADER $WORK/modules.zsh
+out=$(ZDOTFILES_LOG_LEVEL=1; source $WORK/modules.zsh 2>&1)
+eq "modules that an error stopped are named, no other" $'10-broken.zsh\n30-readonly.zsh' "$(print -r -- "$out" | command grep -o '[0-9]*-[a-z]*\.zsh')"
 
 print -r -- "---"
 print -r -- "$PASS passed, $FAIL failed"

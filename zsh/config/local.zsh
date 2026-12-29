@@ -7,5 +7,6 @@
 
 for _local_file in "$ZDOTFILES_MODULES_DIR/local"/*.zsh(N-on); do
     source "$_local_file" 2>/dev/null
+    zdotfiles_report_aborted $? "$_local_file"
 done
 unset _local_file
