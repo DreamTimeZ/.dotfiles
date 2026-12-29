@@ -399,6 +399,7 @@ print -r -- '#!/bin/sh
 case " $* " in
   *" -j "*) printf "%s\n" "$YT_JSON"; exit ;;
   *"%(title)s"*)
+    case " $* " in *" --no-playlist "*) ;; *) echo "first of the list" ;; esac
     printf "%s\n" "$YT_TITLE" "$YT_CHANNEL" 1:00; exit ;;
 esac
 wanted= dir= langs=
@@ -411,6 +412,7 @@ case "$wanted," in *" ${YT_SUBS%%:*}"*) ;; *) exit 0 ;; esac
 case ",$langs," in *",${YT_SUBS#*:},"*) printf "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n%s\n" "$YT_TEXT" >"$dir/id.vtt" ;; esac' >| $WORK/yt/yt-dlp
 print -r -- '#!/bin/sh
 input=$(cat)
+[ "$AI_TEXT" != INPUT ] || AI_TEXT=$input
 case " $* " in *" --tools  --strict-mcp-config "*) printf "%s\n" "$AI_TEXT" ;; *) echo "has tools" ;; esac
 exit ${AI_EXIT:-0}' >| $WORK/yt/claude
 print -r -- prompt >| $WORK/yt/prompt
@@ -466,6 +468,9 @@ if (( $+commands[jq] )); then
   has 'yt2note: the transcript when claude fails' $'# Title\n\ntext' "$out"
   lacks 'yt2note: an error of claude is no summary' 'Not logged in' "$out"
   eq 'ytc: an error of claude is a failure' $'Not logged in\n1' "$(AI_TEXT='Not logged in' AI_EXIT=1 yt "ytc $url; print \$?")"
+  has 'yt2note: the video of a playlist link, not the first of its list' $'\n# Title\n' "$(yt "yt2note -rn -d d '$url?v=x&list=y'")"
+  eq 'ytc: the video of a playlist link, not the first of its list' $'Title\nChannel\n1:00\n\ntext' "$(AI_TEXT=INPUT yt "ytc '$url?v=x&list=y'")"
+  has 'yt2note: a playlist is no video' 'not a YouTube video URL' "$(yt "yt2note -rn -d d 'https://www.youtube.com/playlist?list=y'")"
   has 'yt2note: a name that links can reach' $'\n# C Sharp in 10 minutes [2026] shorts\n' "$(YT_TITLE='C# in 10 minutes [2026] #shorts' yt "yt2note -rn -d d $url")"
   out=$(YT_TITLE=${(l:100::語:)${:-}} yt "yt2note -rn -d d $url" | command grep '^# ')
   eq 'yt2note: a file name Linux accepts' '80 240' "${#out#\# } $(print -rn -- ${out#\# } | wc -c | tr -d ' ')"
@@ -495,6 +500,7 @@ if (( $+commands[jq] )); then
     "$(YT_SUBS=manual:de YT_JSON='{"language":"fr","subtitles":{"de":[]}}' yt "ytt $url")"
   eq 'yt2note: a failure does not end the loop of its caller' $'1\n1' \
     "$(YT_SUBS= YT_JSON='{}' yt "for i in 1 2; do yt2note -r -d d $url 2>/dev/null; print \$?; done")"
+  has 'yt2note: needs a YouTube address' 'not a YouTube video URL' "$(yt 'yt2note -rn https://youtubexcom/watch')"
   eq 'yt2note loads again when an alias has its name' 0 "$(YT_BEFORE='alias yt2note="noglob yt2note" ytt="noglob ytt" ytc="noglob ytc"' yt 'print $?')"
 else
   skip 'yt2note on a stub video' 'no jq'

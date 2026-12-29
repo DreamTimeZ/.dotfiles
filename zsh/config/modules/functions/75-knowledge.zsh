@@ -576,7 +576,7 @@ EOF
             yt-dlp "${cookies_args[@]}" --print "Title: %(title)s" --print "Channel: %(channel)s" \
                    --print "Duration: %(duration_string)s" \
                    --print "Description: %(description).300s" \
-                   --no-download "$url" 2>"$meta_err"
+                   --no-download --no-playlist "$url" 2>"$meta_err"
             print ""
             print -r -- "$transcript"
         } | _yt2note_claude "$(<"$prompt_file")"
@@ -668,8 +668,8 @@ EOF
             return 1
         fi
 
-        if [[ ! "$url" =~ ^https?://([a-zA-Z0-9-]+\.)?(youtube\.com|youtu\.be)/ ]]; then
-            zdotfiles_error "yt2note: not a YouTube URL: $url"
+        if [[ ! "$url" =~ '^https?://([a-zA-Z0-9-]+\.)?(youtube\.com|youtu\.be)/' || "$url" == */playlist\?* ]]; then
+            zdotfiles_error "yt2note: not a YouTube video URL: $url"
             return 1
         fi
 
@@ -711,7 +711,7 @@ EOF
         _yt2note_timer_start "yt2note: fetching metadata..."
         local -a cookies_args
         _yt2note_cookies_args cookies_args
-        meta_raw=$(yt-dlp "${cookies_args[@]}" --print "%(title)s" --print "%(channel)s" --print "%(duration_string)s" --no-download "$url" 2>"$meta_err")
+        meta_raw=$(yt-dlp "${cookies_args[@]}" --print "%(title)s" --print "%(channel)s" --print "%(duration_string)s" --no-download --no-playlist "$url" 2>"$meta_err")
         trap - INT
         if [[ -z "$meta_raw" ]]; then
             _yt2note_timer_stop
