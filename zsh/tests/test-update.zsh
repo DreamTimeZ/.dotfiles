@@ -122,7 +122,7 @@ chmod +x $ARM/sysctl
 # real where a case leaves its stub out.
 SYS=$WORK/sys
 mkdir -p $SYS
-for tool in zsh cat chmod sleep tee touch; do
+for tool in zsh cat chmod sleep stty tee touch; do
   ln -s ${commands[$tool]:?$tool not found} $SYS/$tool
 done
 STUB_ENV=(HOME=$FIXHOME TMPPREFIX=$WORK/zsh STUB_LOG=$LOG STUB_BODY=$STUB_BODY

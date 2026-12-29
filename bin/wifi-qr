@@ -212,10 +212,19 @@ if [[ -n $out && ( -e $out || -L $out ) ]]; then
   exit 1
 fi
 
-typeset password
-[[ -t 0 ]] && print -rn -u2 -- "Password for $ssid: "
-IFS= read -rs password || :   # EOF without a newline still fills the variable
-[[ -t 0 ]] && print -u2
+typeset password password_tty=""
+if [[ -t 0 ]]; then
+  # Not `read -s`: Homebrew's zsh 5.9.3 leaves the echo on with it (2026-12-29)
+  password_tty=$(stty -g)
+  # A signal ends the script inside read, before the always block
+  trap 'stty "$password_tty"; exit $EXIT_INT' INT
+  trap 'stty "$password_tty"; exit $EXIT_TERM' TERM
+  stty -echo
+  print -rn -u2 -- "Password for $ssid: "
+fi
+{ IFS= read -r password || : } always {   # EOF without a newline still fills the variable
+  [[ -z $password_tty ]] || { stty "$password_tty"; trap - INT TERM; print -u2 }
+}
 if [[ -z $password ]]; then
   print -r -u2 -- "$SCRIPT_NAME: empty password"
   exit 1

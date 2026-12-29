@@ -161,11 +161,17 @@ _update_apple_silicon() {
 # it.
 _update_read_password() {
   setopt local_options no_xtrace
-  local key
+  local key tty_state
   [[ -t 0 ]] && while read -s -t 0 -k 1 key; do :; done
   [[ -t 0 ]] || return 1
-  { print -nr -- "Password for $USERNAME (sudo and macOS updates): " >/dev/tty } 2>/dev/null || return 1
-  IFS= read -rs owner_password
+  # Not `read -s`: Homebrew's zsh 5.9.3 leaves the echo on with it, /bin/zsh 5.9 does not (2026-12-29)
+  tty_state=$(stty -g) && stty -echo || return 1
+  {
+    { print -nr -- "Password for $USERNAME (sudo and macOS updates): " >/dev/tty } 2>/dev/null || return 1
+    IFS= read -r owner_password
+  } always {
+    stty $tty_state
+  }
   print >/dev/tty
   owner_auth=1
 }

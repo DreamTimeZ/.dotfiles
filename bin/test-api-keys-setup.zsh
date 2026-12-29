@@ -73,5 +73,19 @@ leftovers=( "$CFG".*(N) )
 report 'a failed write during removal keeps the previous config and no temp file' "$ok" \
   "config lines=$(wc -l < "$CFG")" "leftovers=${leftovers[*]}"
 
+# A real terminal, which the Claude Code sandbox refuses. exec: a plain child would run this script's
+# EXIT trap and delete $WORK.
+if zmodload zsh/zpty 2>/dev/null && zpty -e term "exec ${(q)SCRIPT} --force openai" 2>/dev/null; then
+  out=
+  zpty -rm term out '*API key: *'
+  zpty -w term s3cret-typed
+  while zpty -r term line; do out+=$line; done
+  ok=1
+  [[ $out == *'Too short'* && $out != *s3cret* ]] || ok=0
+  report 'a typed key is not shown' "$ok" "terminal=$out"
+else
+  printf 'SKIP  a typed key is not shown (no pseudo-terminal)\n'
+fi
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))

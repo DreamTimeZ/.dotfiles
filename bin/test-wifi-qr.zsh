@@ -206,9 +206,21 @@ report 'missing zbarimg names the package' $ok "exit=$rc" "stderr=$err"
 # under a pty on 2026-09-11: a keypress exits 0, SIGINT 130, SIGTERM 143, each
 # restoring icanon and echo and emitting rmcup, the payload is bracketed by
 # smcup/rmcup, and a colour escape in the payload reaches the screen as ^[ (via
-# (V)) rather than as a live sequence. Left out of the harness because a
-# deterministic driver needs a pty, and the Claude Code Bash sandbox refuses one
-# (script: openpty: Operation not permitted, 2026-09-11).
+# (V)) rather than as a live sequence. No case here covers it.
+
+# A real terminal, which the Claude Code sandbox refuses. exec: a plain child would run this script's
+# EXIT trap and delete $WORK.
+if zmodload zsh/zpty 2>/dev/null && zpty -e term "exec env FAKE_LOG=${(q)WORK}/term PATH=${(q)WORK}/bin:${(q)PATH} ${(q)SCRIPT} -o ${(q)WORK}/term.png homenet" 2>/dev/null; then
+  out=
+  zpty -rm term out '*homenet: *'
+  zpty -w term s3cret-typed
+  while zpty -r term line; do out+=$line; done
+  ok=1
+  [[ $out == *wrote* && $out != *s3cret* ]] || ok=0
+  report 'a typed password is not shown' "$ok" "terminal=$out"
+else
+  printf 'SKIP  a typed password is not shown (no pseudo-terminal)\n'
+fi
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 (( FAIL == 0 ))

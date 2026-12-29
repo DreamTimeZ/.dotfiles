@@ -10,6 +10,8 @@ readonly ZDOTFILES_DIR="${ZDOTFILES_DIR:-${0:A:h:h}}"
 readonly CONFIG_DIR="$ZDOTFILES_DIR/zsh/config"
 readonly CONFIG_FILE="$CONFIG_DIR/modules/local/api-keys.zsh"
 readonly KEYCHAIN_SERVICE="dotfiles-api-keys"
+readonly EXIT_INT=130    # 128 + signal number
+readonly EXIT_TERM=143
 
 # ===============================
 # SERVICE DEFINITIONS
@@ -340,15 +342,26 @@ _validate_key() {
 
 _get_input() {
   local prompt="$1" var_name="$2" silent="${3:-false}"
-  printf "%s" "$prompt"
   if [[ "$silent" == "true" ]]; then
-    # Suppress echo for secrets (API keys); -s also swallows the trailing newline.
+    # Suppress echo for secrets (API keys). Not `read -s`: Homebrew's zsh 5.9.3 leaves the echo on with it
+    # (2026-12-29).
     # Preserve read's exit status (EOF/Ctrl-D) so callers can detect input failure.
-    local _ret=0
-    read -rs "$var_name" || _ret=$?
+    local _ret=0 _tty_state=""
+    if [[ -t 0 ]]; then
+      _tty_state=$(stty -g) || return 1
+      # A signal ends the script inside read, before the always block
+      trap "stty ${(q)_tty_state}; exit $EXIT_INT" INT
+      trap "stty ${(q)_tty_state}; exit $EXIT_TERM" TERM
+      stty -echo
+    fi
+    printf "%s" "$prompt"
+    { read -r "$var_name" || _ret=$? } always {
+      [[ -z $_tty_state ]] || { stty "$_tty_state"; trap - INT TERM }
+    }
     printf "\n"
     return $_ret
   else
+    printf "%s" "$prompt"
     read -r "$var_name"
   fi
 }
