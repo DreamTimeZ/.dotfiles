@@ -1,5 +1,3 @@
-- `zsh -i -c 'whence -w <function>'` - Confirm that a function loads. Aliases: see the header of `zsh/config/aliases.zsh`. In the Claude Code sandbox, `nice(5) failed` and `can't change option: zle` are expected noise.
-
-## Architecture
-- Karabiner-Elements rewrites `karabiner.json` in its own formatting on every settings change, so a GUI change can produce a formatting-only diff.
-- Never commit machine-specific paths to the main configuration.
+- `zsh -i -c 'whence -w <function>'` - Confirm that a function loads (the Bash tool's own shell is an older snapshot). Aliases: see the header of `zsh/config/aliases.zsh`. In Claude Code, `nice(5) failed` and `can't change option: zle` are expected noise.
+- Karabiner-Elements rewrites all of `karabiner.json` in its own formatting on every settings change. Keep that formatting diff, don't revert it.
+- Paths tied to one user or machine (not platform paths such as `/opt/homebrew`) belong in the git-ignored `local/` paths (`docs/installation.md`, "Local Override Files"), never in tracked files.
