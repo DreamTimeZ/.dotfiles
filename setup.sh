@@ -1011,14 +1011,15 @@ reconcile_skill_deps() {
     local dir="$1" refs="${1}/references"
     [[ -f "${refs}/pyproject.toml" ]] || return 0
     if [[ ! -d "${refs}/.venv" ]]; then
-        log_skip "${dir##*/}: code updated but no render venv (uv sync manually in ${refs/#$HOME/$HOME_ABBREV})"
+        log_skip "${dir##*/}: code updated but no render venv (run uv sync --locked in ${refs/#$HOME/$HOME_ABBREV})"
         return 0
     fi
     command -v uv &>/dev/null || return 0
-    if ( cd "$refs" && uv sync --quiet 2>/dev/null ); then
+    # --locked: a rewritten uv.lock would block the next pull.
+    if ( cd "$refs" && uv sync --quiet --locked 2>/dev/null ); then
         log_success "${dir##*/}: render dependencies synced"
     else
-        log_warn "${dir##*/}: uv sync failed (run manually in ${refs/#$HOME/$HOME_ABBREV})"
+        log_warn "${dir##*/}: uv sync --locked failed (run it in ${refs/#$HOME/$HOME_ABBREV})"
     fi
 }
 

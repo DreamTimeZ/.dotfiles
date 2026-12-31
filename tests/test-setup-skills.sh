@@ -466,6 +466,20 @@ run
 eq "checked out commit: exit code" 0 "$RC"
 eq "checked out commit: not updated" "v1 one" "$(text "$CLAUDE/one")"
 
+new_case skill-deps
+mkdir -p "$SOLO/references" "$CASE/bin"
+echo v1 >"$SOLO/references/pyproject.toml"
+commit "$SOLO" "v1 deps"
+run
+mkdir "$CLONES/bob/solo/references/.venv"
+printf '#!/bin/sh\necho "$*" >>"%s/uv.log"\n' "$CASE" >"$CASE/bin/uv"
+chmod +x "$CASE/bin/uv"
+echo v2 >"$SOLO/references/pyproject.toml"
+commit "$SOLO" "v2 deps"
+PATH="$CASE/bin:$PATH" run
+eq "changed dependencies: exit code" 0 "$RC"
+eq "changed dependencies: synced, uv.lock left alone" "sync --quiet --locked" "$(cat "$CASE/uv.log" 2>&1)"
+
 new_case offline
 rm -rf "$MANY"
 run
