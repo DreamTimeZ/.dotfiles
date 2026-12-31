@@ -118,11 +118,11 @@ By hand:
 - tmux: press `prefix+I` to install the plugins (`setup.sh` only clones TPM).
 - Linux and WSL: `chsh -s /usr/bin/zsh` (the apt-installed zsh, listed in `/etc/shells`). `setup.sh` leaves the login shell unchanged.
 
-A full `setup.sh` run (not `--link-only` or `--packages-only`) ends with: `sheldon lock --update`, the TPM and Excalidraw diagram skill clones, the [listed agent skills](#agent-skills), `mise install`, the Excalidraw render pipeline, `nvim --headless "+Lazy! sync" +qa`, permissions (`~/.ssh` and `~/.gnupg` 700, their config files 600), then the private repo's `post-install.sh` when present.
+A full `setup.sh` run (not `--link-only` or `--packages-only`) ends with: `sheldon lock --update`, the TPM clone, the [listed agent skills](#agent-skills), `mise install`, `nvim --headless "+Lazy! sync" +qa`, permissions (`~/.ssh` and `~/.gnupg` 700, their config files 600), then the private repo's `post-install.sh` when present.
 
 ## Agent Skills
 
-`setup.sh` installs skills from other people's repos, unmodified, as `~/.dotfiles-private/shared/skills.conf` lists them. Without that file it skips them. No private repo is needed, you can create the folder and the file by hand. One line per skill:
+`setup.sh` installs skills from git repos, unmodified, as `~/.dotfiles-private/shared/skills.conf` lists them. Without that file it skips them. No private repo is needed, you can create the folder and the file by hand. One line per skill:
 
 ```text
 # <owner/repo on GitHub or git URL>   <skill folder>   <claude, agents or claude,agents>

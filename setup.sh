@@ -1336,31 +1336,6 @@ update_skills() {
     return $(( failed > 0 ))
 }
 
-setup_excalidraw_render_pipeline() {
-    local refs="${HOME}/.claude/skills/excalidraw-diagram/references"
-    [[ -f "${refs}/pyproject.toml" ]] || return 0
-
-    if ! command -v uv &>/dev/null; then
-        log_skip "Excalidraw render pipeline: uv not available"
-        return 0
-    fi
-    if (( DRY_RUN )); then
-        log_info "[dry-run] Would set up Excalidraw render pipeline (uv sync + playwright chromium)"
-        return 0
-    fi
-
-    log_info "Setting up Excalidraw render pipeline..."
-    if ! ( cd "$refs" && uv sync --quiet 2>/dev/null ); then
-        log_warn "Excalidraw render pipeline: uv sync failed (run manually in ${refs/#$HOME/$HOME_ABBREV})"
-        return 0
-    fi
-    if ( cd "$refs" && uv run --quiet playwright install chromium >/dev/null 2>&1 ); then
-        log_success "Excalidraw render pipeline ready"
-    else
-        log_warn "Excalidraw render pipeline: chromium install failed (Linux may need: cd ${refs/#$HOME/$HOME_ABBREV} && uv run playwright install-deps)"
-    fi
-}
-
 post_install() {
     log_header "Post-install"
 
@@ -1399,29 +1374,6 @@ post_install() {
         log_skip "TPM already installed"
     fi
 
-    # Our fork renders from a vendored bundle, because upstream loads Excalidraw from
-    # esm.sh, which intermittently returns 404. Merge upstream into the fork to pull updates:
-    # after a rebase, --update cannot fast-forward the clones.
-    local excalidraw_skill="${HOME}/.claude/skills/excalidraw-diagram"
-    if [[ ! -d "${excalidraw_skill}/.git" ]]; then
-        if command -v git &>/dev/null; then
-            if (( DRY_RUN )); then
-                log_info "[dry-run] Would install Excalidraw diagram skill"
-            else
-                log_info "Installing Excalidraw diagram skill..."
-                if git clone --depth 1 https://github.com/DreamTimeZ/excalidraw-diagram-skill "$excalidraw_skill" 2>/dev/null; then
-                    log_success "Excalidraw diagram skill installed"
-                else
-                    log_warn "Excalidraw diagram skill install failed"
-                fi
-            fi
-        else
-            log_skip "git not available, skipping Excalidraw diagram skill"
-        fi
-    else
-        log_skip "Excalidraw diagram skill already installed (refresh with: ./setup.sh --update)"
-    fi
-
     install_listed_skills || SKILLS_FAILED=1
 
     if command -v mise &>/dev/null; then
@@ -1440,9 +1392,6 @@ post_install() {
     else
         log_skip "Mise not installed"
     fi
-
-    # Needs uv, installed by packages/mise above
-    setup_excalidraw_render_pipeline
 
     if command -v nvim &>/dev/null; then
         if [[ -f "${HOME}/.config/nvim/init.lua" ]]; then

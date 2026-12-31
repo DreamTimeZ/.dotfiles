@@ -10,7 +10,7 @@ on:
       - setup.sh
       - packages/**
       - symlinks.conf
-      # Linked before setup.sh's own git clones (TPM, Excalidraw skill)
+      # Linked before setup.sh's own git clones (TPM, listed skills)
       - git/.gitconfig
       - mise/**
       - nvim/**
