@@ -43,12 +43,14 @@ A step whose tool is not installed is left out. A missing softwareupdate,
 a missing or non-executable setup.sh, a missing sudo where apt-get exists,
 and a missing cargo-update where cargo exists show as SKIPPED instead.
 sudo asks for your password once: on macOS after the check for macOS
-updates, on Linux with apt-get at the start. If that fails, no step runs.
-On Apple silicon with macOS updates to install, update asks for it
-instead and also passes it to softwareupdate, which needs the password of
-a volume owner to install them. Without a terminal to ask on, they
-install without it, which can fail after the download. A Homebrew cask
-that runs an installer may ask again.
+updates, on Linux with apt-get at the start. Until then update hides your
+typing, unless it ran in the background, and drops what you typed early.
+If sudo fails, no step runs.
+On Apple silicon with macOS updates to install, update asks for the
+password itself and also passes it to softwareupdate, which needs the
+password of a volume owner to install them. Without a terminal to ask on,
+they install without it, which can fail after the download. A Homebrew
+cask that runs an installer may ask again.
 
   -y, --yes       Run unattended: apt, flatpak, mise and sheldon get their
                   yes flag, and macOS updates install without asking
@@ -150,6 +152,72 @@ _update_apple_silicon() {
   [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]
 }
 
+# No answer from ps counts as the foreground: a background run stopped by stty
+# (SIGTTOU) does less harm than a visible password. ps cannot tell a script's
+# background job from its foreground, but the job's stdin is /dev/null, so a
+# script that redirects stdin itself gets no hiding either.
+_update_owns_terminal() {
+  local job_state
+  [[ -o interactive || -t 0 ]] || return 1
+  ps -o stat= -p $sysparams[pid] 2>/dev/null | read -r job_state
+  [[ -z $job_state || $job_state == *+* ]]
+}
+
+# Fails without a terminal and in the background. /dev/tty, because sudo asks
+# there even if stdin is redirected. Read through a pipe for the reason given
+# at _update_macos_check. In `update | less`, less has to set up the terminal
+# first: it puts back what it found, and _update_show_typing does the same.
+# Only for a pager in the foreground: in `update | tee`, the wait would show
+# early typing, also while a suspended less waits for its fg.
+_update_hide_typing() {
+  local -r pager_start_secs=0.2
+  local job_state program
+  _update_owns_terminal || return 1
+  if [[ -z $tty_state ]]; then
+    [[ -t 1 ]] || ps -o stat= -o comm= -t $TTY | while IFS=' ' read -r job_state program; do
+      [[ $job_state == *+* && ${program:t} == (less|more) ]] || continue
+      pager=1
+      sleep $pager_start_secs
+    done
+    stty -g </dev/tty | read -r tty_state
+  fi
+  [[ -n $tty_state ]] && stty $tty_state -echo $key_mode </dev/tty
+} 2>/dev/null
+
+# For a prompt: in the background, stty stops the run (SIGTTOU) until fg.
+# Without the prompt, macOS updates would install without the owner password.
+# Repeated, because on macOS a mere bg ends stty (EINTR), but not forever:
+# where no shell is left to continue the run, stty fails without stopping it.
+_update_take_terminal() {
+  local -ri max_stops=10
+  repeat $max_stops; do
+    _update_hide_typing && return 0
+    stty echo
+  done 2>/dev/null </dev/tty
+  return 1
+}
+
+# A waiting key means that someone may still be typing, so the rest is dropped
+# too, up to a pause. $1 = 1 waits for the pause even if no key is waiting.
+# No pause beside a pager: it reads the keyboard as well, and if it takes the
+# key that ended the wait, read -t hangs until the next one.
+_update_drop_typing() {
+  local -ri pause_secs=$(( pager ? 0 : 1 ))
+  local -i wait_secs=$(( ${1-0} ? pause_secs : 0 ))
+  local key
+  [[ -n $tty_state ]] && _update_owns_terminal || return 1
+  while read -s -t $wait_secs -k 1 key; do wait_secs=$pause_secs; done </dev/tty
+  return 0
+}
+
+# Drops first: if sudo had no need to ask, a password typed out of habit would
+# show up here or at the next shell prompt and run as a command. sudo is then
+# done before the first key, hence the 1.
+_update_show_typing() {
+  _update_drop_typing 1 && stty $tty_state </dev/tty
+  tty_state=
+}
+
 # Without --user and --stdinpass, sudo softwareupdate has no owner password
 # to pass on, and preparing the update fails with "Password rejected (3)"
 # (macOS 27.2.1, 2026-12-15, macOS 27.3 with Command Line Tools, no
@@ -161,17 +229,12 @@ _update_apple_silicon() {
 # it.
 _update_read_password() {
   setopt local_options no_xtrace
-  local key tty_state
-  [[ -t 0 ]] && while read -s -t 0 -k 1 key; do :; done
   [[ -t 0 ]] || return 1
-  # Not `read -s`: Homebrew's zsh 5.9.3 leaves the echo on with it, /bin/zsh 5.9 does not (2026-12-29)
-  tty_state=$(stty -g) && stty -echo || return 1
-  {
-    { print -nr -- "Password for $USERNAME (sudo and macOS updates): " >/dev/tty } 2>/dev/null || return 1
-    IFS= read -r owner_password
-  } always {
-    stty $tty_state
-  }
+  # Not `read -s` instead: Homebrew's zsh 5.9.3 leaves the echo on with it,
+  # /bin/zsh 5.9 does not (2026-12-29)
+  _update_take_terminal || return 1
+  { print -nr -- "Password for $USERNAME (sudo and macOS updates): " >/dev/tty } 2>/dev/null || return 1
+  IFS= read -r owner_password
   print >/dev/tty
   owner_auth=1
 }
@@ -185,6 +248,11 @@ _update_sudo() {
   setopt local_options no_xtrace
   local -ri keepalive_centiseconds=6000
   local -i rc
+  # Also after the [y/N]: Homebrew's zsh 5.9.3 leaves line editing off after
+  # read -q, and Backspace would become part of the password (2026-12-30)
+  _update_hide_typing
+  # sudo drops it itself only since 1.9.17
+  _update_drop_typing
   if (( macos_install )) && _update_apple_silicon && _update_read_password; then
     sudo -k
     print -r -- "$owner_password" | sudo -S -p '' -v
@@ -193,6 +261,7 @@ _update_sudo() {
     sudo -v
     rc=$?
   fi
+  _update_show_typing
   if (( rc )); then
     _update_error "sudo authentication failed, no step ran"
     return 1
@@ -205,10 +274,16 @@ _update_sudo() {
 _update_confirm() {
   local answer
   [[ -t 0 ]] || return 2
-  while read -s -t 0 -k 1 answer; do :; done
+  _update_take_terminal || return 2
+  _update_drop_typing
   { print -nr -- "$1 [y/N] " >/dev/tty } 2>/dev/null || return 2
+  # For TRAPCONT: without it, the answer needs Enter after ^Z and fg
+  key_mode=(-icanon min 1)
   read -q answer
-  print >/dev/tty
+  key_mode=()
+  print -r -- $answer >/dev/tty
+  # Without the pause, the rest of a typed "yes" goes to the password prompt
+  _update_drop_typing 1
   [[ $answer == y ]]
 }
 
@@ -398,14 +473,20 @@ update() {
   # Under job control the Ctrl-C reached only the subshell's process group.
   # Raising it in this shell as well aborts the rest of the command line.
   (( rc == interrupted )) && kill -INT $sysparams[pid]
+  # Killed by another signal, the run leaves the echo off, at [y/N] also line
+  # editing, and only an interactive zsh repairs that itself. Not after a mere
+  # failure: the terminal may belong to a pager by then. SIGHUP looks like one
+  # (status 1).
+  (( rc > interrupted )) && _update_owns_terminal && stty echo icanon 2>/dev/null </dev/tty
   return rc
 }
 
 _update_main() {
   local -a step_labels step_states step_secs step_notes
   local -i printed=0 current_start=0 started=$SECONDS keepalive_pid=0
-  local -i macos_install=0 macos_restart=0 owner_auth=0
-  local current_label= macos_state= macos_secs= macos_note= owner_password= REPLY
+  local -i macos_install=0 macos_restart=0 owner_auth=0 pager=0
+  local -a key_mode
+  local current_label= macos_state= macos_secs= macos_note= owner_password= tty_state= REPLY
   local setup=${ZDOTFILES_DIR:-$HOME/.dotfiles}/setup.sh
 
   # The subshell has no job control (emulate -L zsh leaves POSIX_JOBS off), so
@@ -417,9 +498,13 @@ _update_main() {
     local -ri signal_status_base=128
     return $(( signal_status_base + $1 ))
   }
+  # fg gives the run a terminal with the echo on. During the check, stdin is
+  # its pipe here.
+  TRAPCONT() { [[ -z $tty_state ]] || _update_hide_typing </dev/tty }
 
   {
     if (( macos )); then
+      _update_hide_typing
       # The check needs no root, and its answer decides who asks for the
       # password
       _update_macos_check
@@ -459,6 +544,11 @@ _update_main() {
 
     (( macos )) && _update_macos
   } always {
+    # A second Ctrl-C would end this block before the summary
+    trap '' INT
+    [[ -n $tty_state ]] && _update_owns_terminal && stty $tty_state </dev/tty
+    # Else TRAPCONT would hide typing again
+    tty_state=
     (( keepalive_pid )) && kill $keepalive_pid 2>/dev/null
     # Left set, so the subshell ends with the interrupt status (130).
     # The message goes first and to stderr: in `update | tee log`, tee dies on

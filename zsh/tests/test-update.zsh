@@ -18,12 +18,16 @@ eq()    { [[ $2 == "$3" ]] && ok "$1" || no "$1" "expected [$2] got [$3]" }
 has()   { [[ $3 == *"$2"* ]] && ok "$1" || no "$1" "[$2] not in [$3]" }
 lacks() { [[ $3 != *"$2"* ]] && ok "$1" || no "$1" "[$2] found in [$3]" }
 
+# feed sends its first key SETTLE_SECS after $MARK and each further one
+# KEY_GAP_SECS later, which outlasts the pause of _update_drop_typing.
+SETTLE_SECS=0.3
+KEY_GAP_SECS=1.5
 # Seconds a slow stub sleeps after touching $MARK. STUB_SLOW outlasts feed's
-# first key, sent settle seconds after $MARK. STUB_BRIEF ends between that key
-# and the next one key_gap_secs later, which the ^Z, ignore and
-# key-during-the-check cases rely on.
+# first key, STUB_BRIEF ends between the first and the second, STUB_RESUMED
+# between the third and the fourth.
 STUB_SLOW=5
 STUB_BRIEF=1
+STUB_RESUMED=$(( SETTLE_SECS + 2.5 * KEY_GAP_SECS ))
 
 STUB_BODY=$WORK/stub-body
 print -r -- 'echo "$name $*" >> "$STUB_LOG"
@@ -35,6 +39,7 @@ case "$mode" in
   die) touch "$MARK"; sleep "$STUB_SLOW" ;;
   exit130) trap "exit 130" INT; touch "$MARK"; sleep "$STUB_SLOW" ;;
   ignore) trap "" INT; touch "$MARK"; sleep "$STUB_BRIEF" ;;
+  tty) echo "$name $(tty-modes)" >> "$STUB_LOG" ;;
 esac
 exit "$rc"' >| $STUB_BODY
 
@@ -82,7 +87,19 @@ mksudo() {
   print -r -- '#!/bin/sh
 echo "sudo $*" >> "$STUB_LOG"
 case "$1" in
-  -v) exit "${RC_sudo_v:-0}" ;;
+  -v) [ -n "${SUDO_MARK:-}" ] && touch "$MARK"
+      if [ -n "${SUDO_ASKS:-}" ]; then
+        echo "sudo $(tty-modes)" >> "$STUB_LOG"
+        exec 3<>/dev/tty
+        tty_state=$(stty -g <&3)
+        stty -echo <&3
+        printf "Password:" >&3
+        touch "$MARK"
+        IFS= read -r pw <&3
+        stty "$tty_state" <&3
+        echo "sudo tty [$pw]" >> "$STUB_LOG"
+      fi
+      exit "${RC_sudo_v:-0}" ;;
   -k) exit 0 ;;
   -S) IFS= read -r pw; echo "sudo stdin [$pw]" >> "$STUB_LOG"; exit "${RC_sudo_v:-0}" ;;
   -n) exit 0 ;;
@@ -122,9 +139,27 @@ chmod +x $ARM/sysctl
 # real where a case leaves its stub out.
 SYS=$WORK/sys
 mkdir -p $SYS
-for tool in zsh cat chmod sleep stty tee touch; do
+for tool in zsh cat chmod head ps sleep stty tee touch; do
   ln -s ${commands[$tool]:?$tool not found} $SYS/$tool
 done
+print -r -- '#!/bin/sh
+state=" $(stty -a </dev/tty) "
+case $state in *" -echo "*) echo "echo off" ;; *) echo "echo on" ;; esac
+case $state in *" -icanon "*) echo "line editing off" ;; esac' >| $SYS/tty-modes
+# Like less: its own mode while it reads, then back to what it found. Named
+# less, because update looks for that name.
+ln -s zsh $SYS/less
+PAGER_BODY=$WORK/pager-body
+print -r -- '
+tty_state=$(stty -g </dev/tty)
+stty -icanon -echo </dev/tty
+touch "$MARK.pager"
+cat >/dev/null
+echo "in the pager:" $(tty-modes) >> "$STUB_LOG"
+read -s -t $STUB_BRIEF -k 1 key </dev/tty && echo "a key for the pager" >> "$STUB_LOG"
+stty "$tty_state" </dev/tty
+echo "after the pager:" $(tty-modes) >> "$STUB_LOG"' >| $PAGER_BODY
+chmod +x $SYS/tty-modes
 STUB_ENV=(HOME=$FIXHOME TMPPREFIX=$WORK/zsh STUB_LOG=$LOG STUB_BODY=$STUB_BODY
   MARK=$MARK HELPERS=$HELPERS MODULE=$MODULE PLATFORM=macos STUB_SLOW=$STUB_SLOW STUB_BRIEF=$STUB_BRIEF)
 
@@ -528,21 +563,38 @@ else
   # Lines typed after a key wait in the terminal until the shell reads them.
   # $? is probed on a later input line because an interrupt must also abort
   # the rest of the line that ran update. An empty first key delays the next
-  # by key_gap_secs, giving a prompt time to show up.
-  print -r -- $LOADER >| $WORK/driver.zsh
+  # by KEY_GAP_SECS, giving a prompt time to show up. The lines after the keys
+  # wait for the next shell prompt ($DONE), because update drops what is typed
+  # until sudo is done, and Linux loses part of what follows ^C at a prompt. A
+  # run that does not get there is stopped with ^C, so its case fails and does
+  # not hang.
+  # A key that starts with TYPED arrives character by character, like typing.
+  print -r -- $LOADER'
+precmd() { print at-prompt >| $DONE }
+preexec() { : >| $DONE }' >| $WORK/driver.zsh
+  DONE=$WORK/done
   KEY_GAP=$'\x1f'
+  TYPED=$'\x1e'
   feed() {
     local -ri max_polls=100
-    local -r poll_interval=0.1 settle=0.3 key_gap_secs=1.5
+    local -r poll_interval=0.1 typing_interval=0.12
     local -i i
+    local char
     local -a keys=("${(@ps:$KEY_GAP:)2}")
     print -r -- "source \"\$DRIVER_FILE\"; $1; print AFTER-ON-SAME-LINE"
     for (( i = 0; i < max_polls; i++ )); do [[ -e $MARK ]] && break; sleep $poll_interval; done
-    sleep $settle
+    sleep $SETTLE_SECS
     for (( i = 1; i <= $#keys; i++ )); do
-      (( i > 1 )) && sleep $key_gap_secs
-      printf '%s' "$keys[i]"
+      (( i > 1 )) && sleep $KEY_GAP_SECS
+      : >| $DONE
+      if [[ $keys[i] == $TYPED* ]]; then
+        for char in "${(@s::)keys[i]#$TYPED}"; do printf '%s' "$char"; sleep $typing_interval; done
+      else
+        printf '%s' "$keys[i]"
+      fi
     done
+    for (( i = 0; i < max_polls; i++ )); do [[ -s $DONE ]] && break; sleep $poll_interval; done
+    [[ -s $DONE ]] || printf '\003'
     print -r -- 'print RC=$?'
     print -r -- 'exit'
   }
@@ -554,9 +606,9 @@ else
     local cmd=$1 key=$2
     shift 2
     : >| $LOG
-    rm -f $MARK
+    rm -f $MARK $DONE
     out=$(feed $cmd $key | pty env -i $STUB_ENV PATH=$BIN:$SYS TERM=dumb NO_COLOR=1 \
-      DRIVER_FILE=$WORK/driver.zsh "$@" zsh -fi -c 'zsh -fi; :' 2>&1 | tr -d '\r')
+      DRIVER_FILE=$WORK/driver.zsh DONE=$DONE "$@" zsh -fi -c 'zsh -fi; :' 2>&1 | tr -d '\r')
   }
 
   ptykey update ${KEY_GAP}y SW_LIST=one SW_MARK=1
@@ -575,8 +627,8 @@ else
   lacks "T14 stdin not a terminal: no prompt" "[y/N]" "$out"
   OUT=$out
   eq  "T14 stdin not a terminal: skipped" "SKIPPED macOS updates no terminal to confirm, run update -y" "$(row SKIPPED 'macOS updates')"
-  ptykey update $'\n'${KEY_GAP}y SW_LIST=one SW_SLOW=$STUB_BRIEF
-  has "T14 a key typed during the check does not answer" "${INSTALL[1]}" "$(<$LOG)"
+  ptykey update ${TYPED}nnnnnnnnnnnn${KEY_GAP}y SW_LIST=one SW_SLOW=$STUB_BRIEF
+  has "T14 typing across the end of the check does not answer" "${INSTALL[1]}" "$(<$LOG)"
 
   ARM_INSTALL="sudo softwareupdate --install --all --no-scan --agree-to-license --user $USERNAME --stdinpass"
   ptykey "update -y" ${KEY_GAP}$' s3cret \n' PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
@@ -601,6 +653,103 @@ else
   ptykey update ${KEY_GAP}n PATH=$ARM:$SYS SW_LIST=restart SW_MARK=1
   lacks "T15 declined: no password prompt" "Password for" "$out"
   has "T15 declined: plain sudo" "sudo -v" "$(<$LOG)"
+
+  ptykey "update -y" ${TYPED}123456789abc$'\n'${KEY_GAP}$'s3cret\n' PATH=$ARM:$SYS SW_LIST=restart SW_SLOW=$STUB_BRIEF
+  lacks "T16 typing across the end of the check: not shown" "abc" "$out"
+  has "T16 typing across the end of the check: the prompt takes the later password" "sudo stdin [s3cret]" "$(<$LOG)"
+  ptykey update $'early1\n'${KEY_GAP}${KEY_GAP}$'s3cretx\x7f\n' SW_SLOW=$STUB_BRIEF SUDO_ASKS=1
+  lacks "T16 sudo's own prompt: not shown" "early1" "$out"
+  has "T16 sudo's own prompt takes the later password" "sudo tty [s3cret]" "$(<$LOG)"
+  ptykey update ${TYPED}123456789abc$'\n' SW_SLOW=$STUB_BRIEF MODE_brew_update=tty
+  lacks "T16 sudo asks nothing: neither shown nor run as a command" "abc" "$out"
+  has "T16 sudo asks nothing: run completes" "RC=0" "$out"
+  has "T16 echo back for the tool steps" "brew echo on" "$(<$LOG)"
+  ptykey update ${KEY_GAP}${TYPED}xearly1$'\n' SW_LIST=one SW_MARK=1
+  lacks "T16 typed at [y/N], sudo asks nothing: neither shown nor run" "early1" "$out"
+  has "T16 typed at [y/N], sudo asks nothing: run completes" "RC=0" "$out"
+  ptykey update ${KEY_GAP}${TYPED}yearly1$'\n'${KEY_GAP}$'s3cret\n' PATH=$ARM:$SYS SW_LIST=one SW_MARK=1
+  lacks "T16 typed right after y: not shown" "early1" "$out"
+  has "T16 typed right after y: the answer is" "[y/N] y"$'\n' "$out"
+  has "T16 typed right after y: the prompt takes the later password" "sudo stdin [s3cret]" "$(<$LOG)"
+  ptykey "update -y" $'\032'${KEY_GAP}$'fg\n'${KEY_GAP}$'early1\n'${KEY_GAP}${KEY_GAP}$'s3cret\n' \
+    PATH=$ARM:$SYS SW_LIST=restart SW_SLOW=$STUB_RESUMED
+  has "T16 ^Z then fg: suspended" "suspended" "$out"
+  lacks "T16 ^Z then fg: not shown" "early1" "$out"
+  has "T16 ^Z then fg: the prompt takes the later password" "sudo stdin [s3cret]" "$(<$LOG)"
+  ptykey update ${KEY_GAP}$'\032'${KEY_GAP}$'fg\n'${KEY_GAP}y SW_LIST=one SW_MARK=1
+  has "T16 ^Z then fg at [y/N]: installs" "${INSTALL[1]}" "$(<$LOG)"
+  has "T16 ^Z then fg at [y/N]: y needs no Enter" "RC=0" "$out"
+  ptykey update ${KEY_GAP}n${KEY_GAP}$'s3cretx\x7f\n' SW_LIST=one SW_MARK=1 SUDO_ASKS=1
+  has "T16 Backspace works at sudo's prompt after n" "sudo tty [s3cret]" "$(<$LOG)"
+  ptykey update $'s3cret\n' PLATFORM=linux SUDO_ASKS=1
+  has "T16 Linux: hidden before sudo asks" "sudo echo off" "$(<$LOG)"
+  ptykey update ${TYPED}123456789abc$'\n' PLATFORM=linux SUDO_MARK=1
+  lacks "T16 Linux, sudo asks nothing: neither shown nor run as a command" "abc" "$out"
+  has "T16 Linux, sudo asks nothing: run completes" "RC=0" "$out"
+  ptykey 'zmodload zsh/system; tty_state=; { _update_hide_typing; print HIDE_RC=$?; tty_state=set; _update_drop_typing 1; print DROP_RC=$? } &
+    sleep $STUB_BRIEF; kill -9 %1 2>/dev/null; touch $MARK' $'\n'
+  has "T16 in the background: terminal left alone" $'HIDE_RC=1\nDROP_RC=1\n' "$out"
+  ptykey 'update & :' $'fg\n'${KEY_GAP}y${KEY_GAP}${KEY_GAP}${KEY_GAP}n SW_LIST=one SW_SLOW=$STUB_RESUMED
+  has "T16 & then fg: an early y does not answer" "[y/N] n"$'\n' "$out"
+  ptykey update $'\032'${KEY_GAP}$'bg\n'${KEY_GAP}${KEY_GAP}$'fg\n'${KEY_GAP}y SW_LIST=one SW_SLOW=$STUB_RESUMED
+  has "T16 ^Z then bg: [y/N] waits for fg" "${INSTALL[1]}" "$(<$LOG)"
+  ptykey "update -y" $'\032'${KEY_GAP}$'bg\n'${KEY_GAP}${KEY_GAP}$'bg\n'${KEY_GAP}$'fg\n'${KEY_GAP}$'s3cret\n' \
+    PATH=$ARM:$SYS SW_LIST=restart SW_SLOW=$STUB_RESUMED
+  has "T16 ^Z then bg twice: the password prompt waits for fg" "sudo stdin [s3cret]" "$(<$LOG)"
+  lacks "T16 ^Z then bg twice: password not shown" "s3cret" "$out"
+  mkdir -p $WORK/bin-nops
+  print -r -- '#!/bin/sh' >| $WORK/bin-nops/ps
+  chmod +x $WORK/bin-nops/ps
+  ptykey update $'early1\n' PATH=$WORK/bin-nops:$BIN:$SYS SW_SLOW=$STUB_BRIEF
+  lacks "T16 no answer from ps: not shown" "early1" "$out"
+  # The wait for the pager lasts until it is ready, also on a busy machine
+  mkdir -p $WORK/bin-pager
+  print -r -- "#!/bin/sh
+echo 'waits for a pager' >> \"\$STUB_LOG\"
+until [ -e \"\$MARK.pager\" ]; do $SYS/sleep \"\$@\"; done" >| $WORK/bin-pager/sleep
+  chmod +x $WORK/bin-pager/sleep
+  ptykey "update 2>&1 | less -f $PAGER_BODY" $'\n' PATH=$WORK/bin-pager:$BIN:$SYS SUDO_MARK=1 RC_brew=1
+  has "T16 pager: keeps its mode after a failed step" "in the pager: echo off line editing off" "$(<$LOG)"
+  has "T16 pager: waited for" "waits for a pager" "$(<$LOG)"
+  has "T16 pager: keys left to it after sudo" "a key for the pager" "$(<$LOG)"
+  has "T16 pager: terminal back to normal after it" "after the pager: echo on"$'\n' "$(<$LOG)"$'\n'
+  ptykey "less -fc '$SYS/sleep $STUB_SLOW; :' & update 2>&1 | tee /dev/null; kill %1" $'\n' PATH=$WORK/bin-pager:$BIN:$SYS SW_MARK=1
+  has "T16 tee, less in the background: run completes" "==> Summary" "$out"
+  lacks "T16 tee, less in the background: hidden without a wait" "waits for a pager" "$(<$LOG)"
+
+  # An interactive zsh repairs the terminal itself, so a script runs update here
+  print -r -- '#!/bin/sh
+trap : INT
+zsh -f -c "source \"\$DRIVER_FILE\"; $1"
+tty-modes' >| $WORK/script-caller
+  chmod +x $WORK/script-caller
+  ptykey "$WORK/script-caller update" $'\003' SW_SLOW=$STUB_SLOW
+  has "T16 ^C in a script: echo back" "echo on" "$out"
+  ptykey "$WORK/script-caller update" $'\032'${KEY_GAP}$'fg\n'${KEY_GAP}$'early1\n' SW_SLOW=$STUB_RESUMED
+  has "T16 ^Z then fg in a script: suspended" "suspended" "$out"
+  lacks "T16 ^Z then fg in a script: not shown" "early1" "$out"
+  ptykey "$WORK/script-caller 'update | head -1'" $'\n' SW_SLOW=$STUB_BRIEF
+  has "T16 killed in a script (SIGPIPE): echo back" "echo on" "$out"
+  print -r -- "source $WORK/driver.zsh"'
+read() {
+  [[ $1 == -q ]] || { builtin read "$@"; return }
+  stty -icanon </dev/tty
+  kill -TERM $sysparams[pid]
+}' >| $WORK/killed-at-question.zsh
+  ptykey "$WORK/script-caller update" $'\n' SW_LIST=one SW_MARK=1 DRIVER_FILE=$WORK/killed-at-question.zsh
+  has "T16 killed at [y/N] in a script: echo and line editing back" "[y/N] echo on"$'\nAFTER' "$out"
+  ptykey "$WORK/script-caller 'update >/dev/null & sleep $STUB_BRIEF; tty-modes; wait'" $'\n' SW_SLOW=$STUB_BRIEF
+  has "T16 background job of a script: ran" "setup.sh --update" "$(<$LOG)"
+  lacks "T16 background job of a script: terminal left alone" "echo off" "$out"
+  # Keeps ps running at the second ^C, sent typing_interval after the first
+  SLOW_PS_SECS=0.3
+  mkdir -p $WORK/bin-slowps
+  print -r -- "#!/bin/sh
+sleep $SLOW_PS_SECS
+exec ${commands[ps]} \"\$@\"" >| $WORK/bin-slowps/ps
+  chmod +x $WORK/bin-slowps/ps
+  ptykey update ${TYPED}$'\003\003' PATH=$WORK/bin-slowps:$BIN:$SYS SW_SLOW=$STUB_SLOW
+  has "T16 second ^C: summary kept" "INTERRUPTED  macOS updates" "$out"
 
   ptykey update $'\003' SW_SLOW=$STUB_SLOW
   has "T14 ^C in the check: rc 130" "RC=130" "$out"
