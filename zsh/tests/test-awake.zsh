@@ -149,6 +149,9 @@ eq 'off without a hold says so' '0 No hold to end' "$RC $OUT"
 PKILL_RC=3
 run "$FRI" off
 eq 'off claims nothing when pkill fails' '1 ' "$RC $OUT"
+run "$FRI" 18:00
+eq 'starts nothing when pkill fails' '1 awake: could not check for an earlier hold, so no new one was started' "$RC $OUT$ERR"
+eq 'no hold when pkill fails' "$first" "$(<"$LOG")"
 PKILL_RC=0
 
 PKILL_RC=1

@@ -63,6 +63,10 @@ if zdotfiles_is_macos; then
     local flags=-is
     (( $#display )) && flags=-dis
     pkill -f "$ours"
+    if (( $? > 1 )); then
+      print -u2 'awake: could not check for an earlier hold, so no new one was started'
+      return 1
+    fi
     caffeinate $flags /bin/sh -c 'poll=30; while left=$(($1 - $(date +%s))); [ "$left" -gt 0 ]; do sleep $((left < poll ? left : poll)); done' \
       awake-hold $end </dev/null >/dev/null 2>&1 &!
     print "Awake until $until_text${display:+, display on}"
