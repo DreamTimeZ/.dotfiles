@@ -31,7 +31,7 @@ Run `zh` to browse and search every alias, function, export, and keybinding.
 | `45-tmux` | `dev` |
 | `50-webserver` | `serve` |
 | `55-media` | `compress-video` |
-| `60-system` | `update`, `poweroff` (macOS), `nightly` (macOS) |
+| `60-system` | `update`, `poweroff` (macOS), `awake` (macOS) |
 | `65-introspection` | `zh` |
 | `70-services` | `ollama-start`, `ollama-stop`, `ollama-restart`, `ollama-status` |
 | `75-knowledge` | `yt2note`, `ytt`, `ytc` |
@@ -51,7 +51,7 @@ Run `tests/test-dirty.zsh` for `dirty` and `fgf`, and to check that `serve`, the
 
 Run `tests/test-init-cache.zsh` for the init cache (`zdotfiles_source_cached`) and the message about a module that an error stopped. It works in a temp dir and never touches `~/.cache`.
 
-Run `tests/test-nightly.zsh` for `nightly` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
+Run `tests/test-awake.zsh` for `awake` (macOS only). It stubs `caffeinate` and `pkill`, so it never holds the Mac awake.
 
 Run `tests/test-agent-shell.zsh` for what AI agents get from this config: no aliases, no personal options, GNU `cat`, `head` and `mktemp` for Claude Code, and functions that work whatever options the agent sets (only functions that this machine's platform loads at startup). pre-commit runs it when the config changes. Its real-terminal cases skip where no pseudo-terminal can be opened, such as in Claude Code's sandbox, so run it outside.
 
