@@ -2,27 +2,70 @@ if zdotfiles_is_macos; then
   # poweroff exists natively on Linux but not macOS
   poweroff() { sudo shutdown -h "${@:-now}"; }
 
+  # Keep the Mac awake: awake [-d] [weekday or YYYY-MM-DD] [HH:MM, else 08:00], or awake off.
   # -d also keeps the display on, for runs that drive the GUI.
-  # The pkill pattern spares Claude Code's own holds (caffeinate -i -t 300).
-  # -v+1d instead of +86400 s keeps the wall-clock time across a DST change.
-  # caffeinate gets no stdout, else `nightly | cat` blocks until the hold ends.
-  nightly() {
+  # The loop reads the clock because `caffeinate -t` pauses while the Mac sleeps:
+  # a lid closed for a night would push the end back by that night. sleep pauses
+  # too, so poll is how late a hold can end after the Mac wakes.
+  # awake-hold marks our own holds, so that `caffeinate -t` in other scripts survives.
+  # It is enough to end the shell: the caffeinate that runs it exits with it.
+  # -v+1d instead of +86400 s, which can skip a 23-hour day or stay within a
+  # 25-hour one (DST change).
+  # caffeinate gets no stdout, else `awake | cat` blocks until the hold ends.
+  awake() {
+    emulate -L zsh
     local -a display
     zparseopts -D -E -F -- d=display || return 1
-    local until_time=${1:-08:00}
-    if [[ $until_time != ([01][0-9]|2[0-3]|[0-9]):[0-5][0-9] ]]; then
-      print -u2 "nightly: expected HH:MM, got '$until_time'"
-      return 1
+    local ours='^/bin/sh -c .* awake-hold [0-9]+$'
+    if [[ "$*" == off ]]; then
+      pkill -f "$ours"
+      case $? in
+        0) print 'Hold ended' ;;
+        1) print 'No hold to end' ;;
+        *) return 1 ;;
+      esac
+      return 0
     fi
+
+    local arg at= day=
+    for arg; do
+      if [[ -z $at && $arg == ([01][0-9]|2[0-3]|[0-9]):[0-5][0-9] ]]; then
+        at=$arg
+      elif [[ -z $day && ${(L)arg} == (sun|mon|tue|wed|thu|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday) ]]; then
+        day=${(L)arg}
+      # date turns 2027-02-30 into 2 March instead of refusing it
+      elif [[ -z $day && $arg == ????-??-?? && $(date -j -f %F "$arg" +%F 2>/dev/null) == "$arg" ]]; then
+        day=$arg
+      else
+        print -u2 "awake: expected [-d] [weekday or YYYY-MM-DD] [HH:MM], or off, got '$arg'"
+        return 1
+      fi
+    done
+    at=${at:-08:00}
+
     local now end
     now=$(date +%s)
-    end=$(date -j -f '%H:%M:%S' "$until_time:00" +%s)
-    (( end <= now )) && end=$(date -j -v+1d -f '%H:%M:%S' "$until_time:00" +%s)
+    if [[ $day == *-* ]]; then
+      end=$(date -j -f '%F %H:%M:%S' "$day $at:00" +%s)
+    else
+      local -a to=(${day:+-v+$day} -v${at%:*}H -v${at#*:}M -v0S)
+      end=$(date -r $now $to +%s)
+      (( end <= now )) && end=$(date -r $now -v+1d $to +%s)
+    fi
+    local year= until_text
+    [[ $(date -r $end +%Y) == $(date -r $now +%Y) ]] || year=' %Y'
+    until_text=$(date -r $end "+%a %-d %b$year %H:%M")
+    if (( end <= now )); then
+      print -u2 "awake: $until_text is in the past"
+      return 1
+    fi
+
     local flags=-is
     (( $#display )) && flags=-dis
-    pkill -f '^caffeinate -d?is -t '
-    caffeinate $flags -t $(( end - now )) </dev/null >/dev/null 2>&1 &!
-    print "Awake until $(date -r $end '+%a %H:%M')${display:+, display on}"
+    pkill -f "$ours"
+    caffeinate $flags /bin/sh -c 'poll=30; while left=$(($1 - $(date +%s))); [ "$left" -gt 0 ]; do sleep $((left < poll ? left : poll)); done' \
+      awake-hold $end </dev/null >/dev/null 2>&1 &!
+    print "Awake until $until_text${display:+, display on}"
   }
 fi
 
