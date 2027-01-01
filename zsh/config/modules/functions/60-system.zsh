@@ -2,8 +2,7 @@ if zdotfiles_is_macos; then
   # poweroff exists natively on Linux but not macOS
   poweroff() { sudo shutdown -h "${@:-now}"; }
 
-  # Keep the Mac awake: awake [-d] [weekday or YYYY-MM-DD] [HH:MM, else 08:00], or awake off.
-  # -d also keeps the display on, for runs that drive the GUI.
+  # Keep the Mac awake until a weekday, date or time (awake --help)
   # The loop reads the clock because `caffeinate -t` pauses while the Mac sleeps:
   # a lid closed for a night would push the end back by that night. sleep pauses
   # too, so poll is how late a hold can end after the Mac wakes.
@@ -14,8 +13,30 @@ if zdotfiles_is_macos; then
   # caffeinate gets no stdout, else `awake | cat` blocks until the hold ends.
   awake() {
     emulate -L zsh
-    local -a display
-    zparseopts -D -E -F -- d=display || return 1
+    local usage='Usage: awake [-d] [WEEKDAY|YYYY-MM-DD] [HH:MM]
+       awake off'
+    local -a display help
+    zparseopts -D -E -- d=display h=help -help=help
+    if (( $#help )); then
+      print -r -- "$usage
+
+Keep the Mac awake until then. A new hold replaces the earlier one.
+
+  WEEKDAY     sun or sunday. Today's weekday means today if the time is
+              still ahead, otherwise next week. No day: the next HH:MM
+  HH:MM       08:00 if left out
+  -d          Also keep the display on
+  off         End the hold
+  -h, --help  Show this help
+
+Examples:
+  awake            until the next 08:00
+  awake sun 18:00  until Sunday 18:00
+  awake -d 18:00   until the next 18:00, display on
+
+The Mac can still sleep when the lid is closed or the battery is low."
+      return 0
+    fi
     local ours='^/bin/sh -c .* awake-hold [0-9]+$'
     if [[ "$*" == off ]]; then
       pkill -f "$ours"
@@ -37,7 +58,8 @@ if zdotfiles_is_macos; then
       elif [[ -z $day && $arg == ????-??-?? && $(date -j -f %F "$arg" +%F 2>/dev/null) == "$arg" ]]; then
         day=$arg
       else
-        print -u2 "awake: expected [-d] [weekday or YYYY-MM-DD] [HH:MM], or off, got '$arg'"
+        print -ru2 -- "awake: unexpected argument '$arg' (see awake --help)
+$usage"
         return 1
       fi
     done

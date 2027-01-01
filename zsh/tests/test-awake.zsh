@@ -102,17 +102,36 @@ $FRI|2027-01-08 18:00|2027-01-08 18:00
 2027-10-31 00:30|00:15|2027-11-01 00:15
 EOF
 
-for bad in 24:00 08:60 08:00junk 7 ' 8:00' 008:00 '' su sonntag 03.01. 01/03 2027-02-30 2027-1-8; do
+USAGE='Usage: awake [-d] [WEEKDAY|YYYY-MM-DD] [HH:MM]
+       awake off'
+for bad in 24:00 08:60 08:00junk 7 ' 8:00' 008:00 '' su sonntag 03.01. 01/03 2027-02-30 2027-1-8 'a\nb'; do
   run "$FRI" "$bad"
   eq "rejects [$bad]" 1 "$RC"
-  eq "message for [$bad]" "awake: expected [-d] [weekday or YYYY-MM-DD] [HH:MM], or off, got '$bad'" "$ERR"
+  eq "message for [$bad]" "awake: unexpected argument '$bad' (see awake --help)"$'\n'"$USAGE" "$ERR"
   eq "no hold for [$bad]" '' "$(<"$LOG")"
 done
-for args in '8:00 9:00' 'mon tue' 'sun 2027-01-08' 'off 18:00' '-x'; do
+for args in '8:00 9:00' 'mon tue' 'sun 2027-01-08' 'off 18:00' '18:00 off' 'off -x' '-x' '-dx' '--foo'; do
   run "$FRI" ${=args}
   eq "rejects [$args]" 1 "$RC"
   eq "no hold for [$args]" '' "$(<"$LOG")"
 done
+run "$FRI" -x
+eq 'names the unknown option' "awake: unexpected argument '-x' (see awake --help)"$'\n'"$USAGE" "$ERR"
+
+for args in '-h' '--help' 'sun 18:00 -h' 'off --help'; do
+  : >| "$LOG"
+  OUT=$(awake ${=args} 2>"$WORK/err")
+  eq "[$args] shows the help" "0 $USAGE" "$? ${OUT[1,$#USAGE]}"
+  eq "[$args] touches no hold" '' "$(<"$LOG")$(<"$WORK/err")"
+done
+examples=(${(M)${(f)OUT}:#  awake*})
+(( $#examples )) && ok 'the help has examples' || no 'the help has examples' "$OUT"
+for example in $examples; do
+  args=(${=${${example#  awake}%%  [a-z]*}})
+  run "$FRI" $args
+  eq "the help's example [awake $args] works" 0 "$RC"
+done
+
 run "$FRI" 2027-01-01 15:00
 eq 'rejects a past date' 'awake: Fri 1 Jan 15:00 is in the past' "$ERR"
 eq 'no hold for a past date' '' "$(<"$LOG")"
